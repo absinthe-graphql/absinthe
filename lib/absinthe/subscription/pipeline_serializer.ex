@@ -10,11 +10,11 @@ defmodule Absinthe.Subscription.PipelineSerializer do
 
   alias Absinthe.{Phase, Pipeline}
 
-  @type options_label :: {:options, non_neg_integer()}
+  @type options_label :: {:pack, non_neg_integer()}
 
   @type packed_phase_config :: Phase.t() | {Phase.t(), options_label()}
 
-  @type options_map :: %{options_label() => Keyword.t()}
+  @type options_map :: %{non_neg_integer() => Keyword.t()}
 
   @type packed_pipeline :: {:packed, [packed_phase_config()], options_map()}
 
