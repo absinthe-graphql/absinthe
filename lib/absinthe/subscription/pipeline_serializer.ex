@@ -38,7 +38,7 @@ defmodule Absinthe.Subscription.PipelineSerializer do
   @spec unpack(Pipeline.t() | packed_pipeline()) :: Pipeline.t()
   def unpack({:packed, pipeline, pack_map}) do
     Enum.map(pipeline, fn
-      {phase, [:pack | index]} ->
+      {phase, {:pack, index}} ->
         {phase, pack_map |> Map.fetch!(index) |> maybe_unpack_options(pack_map)}
 
       phase ->
@@ -81,12 +81,12 @@ defmodule Absinthe.Subscription.PipelineSerializer do
   defp pack_value(key, reverse_map) do
     case reverse_map do
       %{^key => index} ->
-        {[:pack | index], reverse_map}
+        {{:pack, index}, reverse_map}
 
       %{} ->
         new_index = map_size(reverse_map)
         reverse_map = Map.put(reverse_map, key, new_index)
-        {[:pack | new_index], reverse_map}
+        {{:pack, new_index}, reverse_map}
     end
   end
 
@@ -94,7 +94,7 @@ defmodule Absinthe.Subscription.PipelineSerializer do
     for key <- @packed_keys, reduce: options do
       options ->
         case Keyword.get(options, key) do
-          [:pack | index] -> Keyword.put(options, key, Map.fetch!(pack_map, index))
+          {:pack, index} -> Keyword.put(options, key, Map.fetch!(pack_map, index))
           _ -> options
         end
     end
