@@ -12,22 +12,9 @@ on:
 
 jobs:
   publish:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.tag || github.ref }}
-
-      - name: Set up Elixir
-        uses: erlef/setup-beam@v1
-        with:
-          otp-version: 28
-          elixir-version: 1.19
-
-      - name: Publish to hex.pm
-        env:
-          HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
-        run: |
-          mix deps.get
-          mix hex.publish --yes
+    uses: absinthe-graphql/.github/.github/workflows/elixir-publish.yml@v1
+    with:
+      ref: ${{ inputs.tag || github.ref }}
+      elixir-version: "1.19"
+      otp-version: "28"
+    secrets: inherit
