@@ -30,7 +30,7 @@ defmodule Absinthe.Subscription.PipelineSerializerTest do
 
       assert {:packed, config, options} = PipelineSerializer.pack(pipeline)
 
-      assert [{Phase1, [:pack | 0]}, Phase2, {Phase3, [:pack | 1]}, {Phase4, [:pack | 0]}] =
+      assert [{Phase1, {:pack, 0}}, Phase2, {Phase3, {:pack, 1}}, {Phase4, {:pack, 0}}] =
                config
 
       assert %{0 => [option1: :value1], 1 => [option2: :value2]} = options
@@ -46,15 +46,15 @@ defmodule Absinthe.Subscription.PipelineSerializerTest do
 
       assert {:packed,
               [
-                {Phase1, [:pack | 1]},
+                {Phase1, {:pack, 1}},
                 Phase2,
-                {Phase3, [:pack | 2]},
-                {Phase4, [:pack | 1]}
+                {Phase3, {:pack, 2}},
+                {Phase4, {:pack, 1}}
               ],
               %{
                 0 => %{large: 123},
-                1 => [context: [:pack | 0]],
-                2 => [context: [:pack | 0], another: 456]
+                1 => [context: {:pack, 0}],
+                2 => [context: {:pack, 0}, another: 456]
               }} = PipelineSerializer.pack(pipeline)
     end
   end
