@@ -27,4 +27,5 @@ jobs:
       extra-mix-test-env: "SCHEMA_PROVIDER=persistent_term"
       checks-elixir-version: "1.19"
       checks-otp-version: "28"
+      run-sobelow: true
     secrets: inherit
