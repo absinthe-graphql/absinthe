@@ -19,7 +19,7 @@ defmodule Absinthe.Mixfile do
         main: "overview",
         logo: "logo.png",
         extra_section: "GUIDES",
-        assets: "guides/assets",
+        assets: %{"guides/assets" => "assets"},
         formatters: ["html", "epub"],
         groups_for_modules: groups_for_modules(),
         extras: extras(),
@@ -83,6 +83,7 @@ defmodule Absinthe.Mixfile do
       {:ex_doc, "~> 0.22", only: :dev},
       {:benchee, ">= 1.0.0", only: :dev},
       {:dialyxir, "~> 1.1", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
       {:makeup_graphql, "~> 0.1.0", only: :dev}
     ]
   end
@@ -105,6 +106,8 @@ defmodule Absinthe.Mixfile do
       "guides/tutorial/query-arguments.md",
       "guides/tutorial/mutations.md",
       "guides/tutorial/complex-arguments.md",
+      {"guides/tutorial/dataloader.md", filename: "tutorial-dataloader"},
+      {"guides/tutorial/subscriptions.md", filename: "tutorial-subscriptions"},
       "guides/tutorial/conclusion.md",
       "guides/schemas.md",
       "guides/plug-phoenix.md",

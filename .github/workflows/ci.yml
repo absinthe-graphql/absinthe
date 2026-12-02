@@ -6,95 +6,26 @@ on:
   pull_request:
 
 jobs:
-  test:
-    name: Elixir ${{matrix.elixir}} / OTP ${{matrix.otp}}
-    runs-on: ubuntu-24.04
-
-    strategy:
-      matrix:
-        elixir:
-          - "1.17"
-          - "1.18"
-          - "1.19"
-          - "1.20"
-        otp:
-          - "25"
-          - "26"
-          - "27"
-          - "28"
-        # see https://hexdocs.pm/elixir/compatibility-and-deprecations.html#between-elixir-and-erlang-otp
-        exclude:
-          - elixir: 1.20
-            otp: 25
-          - elixir: 1.20
-            otp: 26
-          - elixir: 1.19
-            otp: 25
-          - elixir: 1.17
-            otp: 28
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Elixir
-        uses: erlef/setup-beam@v1
-        with:
-          elixir-version: ${{ matrix.elixir }}
-          otp-version: ${{ matrix.otp }}
-
-      - name: Restore deps cache
-        uses: actions/cache@v5
-        with:
-          path: |
-            deps
-            _build
-          key: deps-${{ runner.os }}-${{ matrix.otp }}-${{ matrix.elixir }}-${{ hashFiles('**/mix.lock') }}-${{ github.sha }}
-          restore-keys: |
-            deps-${{ runner.os }}-${{ matrix.otp }}-${{ matrix.elixir }}-${{ hashFiles('**/mix.lock') }}
-            deps-${{ runner.os }}-${{ matrix.otp }}-${{ matrix.elixir }}
-
-      - name: Install package dependencies
-        run: mix deps.get
-
-      - name: Check Formatting
-        run: mix format --check-formatted
-
-      - name: Run unit tests
-        run: |
-          mix clean
-          mix test
-
-      - name: Run unit tests with persistent_term backend
-        run: |
-          mix clean
-          mix test
-        env:
-          SCHEMA_PROVIDER: persistent_term
-
-      - name: Cache/uncache PLTs
-        uses: actions/cache@v5
-        with:
-          path: |
-            priv/plts
-          key: "v2-${{ runner.os }}-\
-            erlang-${{ matrix.otp }}-\
-            elixir-${{ matrix.elixir }}-\
-            ${{ hashFiles('mix.lock') }}"
-
-      - name: Run Dialyzer
-        run: mix dialyzer
-
-  release:
-    name: Create or Update Release PR
-    runs-on: ubuntu-latest
-    needs: [test]
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: googleapis/release-please-action@v5
-        with:
-          token: ${{ secrets.REPO_GITHUB_TOKEN }}
-          release-type: elixir
+  ci:
+    uses: absinthe-graphql/.github/.github/workflows/elixir-ci.yml@v1
+    with:
+      elixir-versions: '["1.17", "1.18", "1.19", "1.20", "1.21.0-rc.0"]'
+      otp-versions: '["25", "26", "27", "28", "29"]'
+      # see https://hexdocs.pm/elixir/compatibility-and-deprecations.html#between-elixir-and-erlang-otp
+      exclude: >-
+        [
+          {"elixir": "1.21.0-rc.0", "otp": "25"},
+          {"elixir": "1.21.0-rc.0", "otp": "26"},
+          {"elixir": "1.20", "otp": "25"},
+          {"elixir": "1.20", "otp": "26"},
+          {"elixir": "1.19", "otp": "25"},
+          {"elixir": "1.19", "otp": "29"},
+          {"elixir": "1.18", "otp": "29"},
+          {"elixir": "1.17", "otp": "28"},
+          {"elixir": "1.17", "otp": "29"}
+        ]
+      extra-mix-test-env: "SCHEMA_PROVIDER=persistent_term"
+      checks-elixir-version: "1.19"
+      checks-otp-version: "28"
+      run-sobelow: true
+    secrets: inherit
