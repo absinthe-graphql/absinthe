@@ -59,4 +59,29 @@ defmodule Absinthe.Phase.TelemetryTest do
 
     refute_received {@operation_stop, ^ref, _, _}
   end
+
+  test ":exception includes duration and end_time_mono measurements" do
+    ref = :telemetry_test.attach_event_handlers(self(), [@operation_exception])
+
+    before_mono = System.monotonic_time()
+
+    assert_raise RuntimeError, "kaboom", fn ->
+      Absinthe.run("{ raisingThing }", Schema)
+    end
+
+    after_mono = System.monotonic_time()
+
+    assert_receive {@operation_exception, ^ref, measurements, _metadata}
+
+    assert %{duration: duration, end_time_mono: end_time_mono} = measurements
+    assert is_integer(duration)
+    assert is_integer(end_time_mono)
+
+    # The operation started and failed between the two readings taken above,
+    # so both measurements are bounded by them.
+    assert duration >= 0
+    assert duration <= after_mono - before_mono
+    assert end_time_mono >= before_mono
+    assert end_time_mono <= after_mono
+  end
 end

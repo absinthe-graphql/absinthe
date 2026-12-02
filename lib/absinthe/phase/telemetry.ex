@@ -96,14 +96,23 @@ defmodule Absinthe.Phase.Telemetry do
   `[:absinthe, :execute, :operation, :exception]` event.
   """
   def handle_pipeline_exception(
-        %{telemetry: %{span: :operation, id: id, options: options}} = blueprint,
+        %{
+          telemetry: %{
+            span: :operation,
+            id: id,
+            start_time_mono: start_time_mono,
+            options: options
+          }
+        } = blueprint,
         kind,
         reason,
         stacktrace
       ) do
+    end_time_mono = System.monotonic_time()
+
     :telemetry.execute(
       @operation_exception,
-      %{},
+      %{duration: end_time_mono - start_time_mono, end_time_mono: end_time_mono},
       %{
         id: id,
         telemetry_span_context: id,
