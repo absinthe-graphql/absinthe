@@ -1,0 +1,28 @@
+[
+  # Every finding in these files was reviewed: atoms and module names are built
+  # only from compile-time schema/SDL input, configured modules, or fixed token
+  # sets, and introspect/2 reads a constant priv path. Nothing reaches them
+  # from client queries. Remove a file from this list before changing how it
+  # creates atoms or reads files.
+  ignore_files: [
+    "lib/absinthe/language/directive_definition.ex",
+    "lib/absinthe/language/enum_type_definition.ex",
+    "lib/absinthe/language/enum_value_definition.ex",
+    "lib/absinthe/language/field_definition.ex",
+    "lib/absinthe/language/input_object_type_definition.ex",
+    "lib/absinthe/language/input_value_definition.ex",
+    "lib/absinthe/language/interface_type_definition.ex",
+    "lib/absinthe/language/object_type_definition.ex",
+    "lib/absinthe/language/scalar_type_definition.ex",
+    "lib/absinthe/language/union_type_definition.ex",
+    "lib/absinthe/lexer.ex",
+    "lib/absinthe/phase/schema/compile.ex",
+    "lib/absinthe/phase/schema/validation/type_names_are_reserved.ex",
+    "lib/absinthe/schema.ex",
+    "lib/absinthe/schema/compiled.ex",
+    "lib/absinthe/schema/notation.ex",
+    "lib/absinthe/subscription.ex",
+    "lib/absinthe/subscription/proxy_supervisor.ex",
+    "lib/absinthe/type.ex"
+  ]
+]
