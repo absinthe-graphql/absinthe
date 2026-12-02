@@ -1,5 +1,59 @@
 # Changelog
 
+## [1.12.0](https://github.com/absinthe-graphql/absinthe/compare/v1.11.0...v1.12.0) (2026-09-02)
+
+
+### Features
+
+* Expose oneOf via schema introspection ([#1438](https://github.com/absinthe-graphql/absinthe/issues/1438)) ([112f051](https://github.com/absinthe-graphql/absinthe/commit/112f05162ad5a70cccab614cbb30052eead2e82d))
+
+
+### Bug Fixes
+
+* allow nulls in nullable enum list defaults ([#1436](https://github.com/absinthe-graphql/absinthe/issues/1436)) ([d4c66fa](https://github.com/absinthe-graphql/absinthe/commit/d4c66faa9e642e4ad2b9b32ff12c0ef9b2a504ff))
+* **compilation:** mark `middleware`, `resolve`, `resolve_type` macro ast as runtime ([#1454](https://github.com/absinthe-graphql/absinthe/issues/1454)) ([86b5158](https://github.com/absinthe-graphql/absinthe/commit/86b515832dab9100d6e704f4ea3770c869414034))
+* ex_doc configuration, image path ([#1456](https://github.com/absinthe-graphql/absinthe/issues/1456)) ([3a4ebb0](https://github.com/absinthe-graphql/absinthe/commit/3a4ebb0ca87a03e96ab22e1609969aff5bf65d1e))
+* Fix oneOf validation failure when used in list ([#1439](https://github.com/absinthe-graphql/absinthe/issues/1439)) ([b902386](https://github.com/absinthe-graphql/absinthe/commit/b9023869a56a822983d90880bfc21092a1a68bbf))
+* wrap long input objects and lists onto multiple lines ([#1455](https://github.com/absinthe-graphql/absinthe/issues/1455)) ([20dacc6](https://github.com/absinthe-graphql/absinthe/commit/20dacc6ca8c0027461f1e1e44595f7c019cfc544))
+
+
+### Performance Improvements
+
+* Avoid rewalking the tree for suspended fields ([#1450](https://github.com/absinthe-graphql/absinthe/issues/1450)) ([de0e411](https://github.com/absinthe-graphql/absinthe/commit/de0e411f3ca4f31ad8cf5e31921c735aa3b0f986))
+
+## [1.12.0](https://github.com/absinthe-graphql/absinthe/compare/v1.11.0...v1.12.0) (Pending)
+
+### Features
+
+- Significantly Improved performance when using suspended fields (Dataloader,
+  Batching)
+- Significantly Improved memory usage when returnign lists of scalars
+
+
+## [1.11.0](https://github.com/absinthe-graphql/absinthe/compare/v1.10.0...v1.11.0) (2026-06-04)
+
+
+### Features
+
+* add description support for operations and fragments
+  ([#1404](https://github.com/absinthe-graphql/absinthe/issues/1404))
+  ([c029a61](https://github.com/absinthe-graphql/absinthe/commit/c029a611640a764b687f6e3b5ce647880eff99fd))
+* PartitionSupervisor for subscription tasks
+  ([#1416](https://github.com/absinthe-graphql/absinthe/issues/1416))
+  ([18665af](https://github.com/absinthe-graphql/absinthe/commit/18665af918a1f135171feec4f6b0d494ac105339))
+
+
+### Bug Fixes
+
+* elixir 1.20 redundant clause warnings
+  ([#1441](https://github.com/absinthe-graphql/absinthe/issues/1441))
+  ([0fd4781](https://github.com/absinthe-graphql/absinthe/commit/0fd478115b0450cca00a3881ec756524e5c15bdc))
+* Handle missing registry in Subscription.unsubscribe/2 during shutdown
+  ([#1411](https://github.com/absinthe-graphql/absinthe/issues/1411))
+  ([8f9816a](https://github.com/absinthe-graphql/absinthe/commit/8f9816a62de93462536e0479f91c35eb57d3dfc1))
+* Prevent non-executable definitions in document pipeline
+  ([f968ddf](https://github.com/absinthe-graphql/absinthe/commit/f968ddf286d464a7d90aa66696c146b2d3ee0a1c))
+
 ## [1.10.2](https://github.com/absinthe-graphql/absinthe/compare/v1.10.1...v1.10.2) (2026-05-08)
 
 * Patch for CVE
