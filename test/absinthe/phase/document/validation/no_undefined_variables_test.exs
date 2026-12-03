@@ -349,5 +349,104 @@ defmodule Absinthe.Phase.Document.Validation.NoUndefinedVariablesTest do
         ]
       )
     end
+
+    test "undefined variable is only reported against the operation that uses it" do
+      assert_fails_validation(
+        """
+        query Foo {
+          field(a: $a)
+        }
+        query Bar {
+          field(b: $b)
+        }
+        """,
+        [],
+        [
+          undefined_variable("a", 2, "Foo", 1),
+          undefined_variable("b", 5, "Bar", 4),
+          error_count(2)
+        ]
+      )
+    end
+
+    test "variable undefined in one operation is not reported at another operation's use" do
+      assert_fails_validation(
+        """
+        query Foo {
+          field(a: $a)
+        }
+        query Bar($a: String) {
+          field(a: $a)
+        }
+        query Baz {
+          field(a: $a)
+        }
+        """,
+        [],
+        [
+          undefined_variable("a", 2, "Foo", 1),
+          undefined_variable("a", 8, "Baz", 7),
+          error_count(2)
+        ]
+      )
+    end
+
+    test "variable in fragment is only reported against operations that spread it" do
+      assert_fails_validation(
+        """
+        query Foo {
+          ...FragA
+        }
+        query Bar {
+          field(b: $b)
+        }
+        fragment FragA on Type {
+          field(a: $a)
+        }
+        """,
+        [],
+        [
+          undefined_variable("a", 8, "Foo", 1),
+          undefined_variable("b", 5, "Bar", 4),
+          error_count(2)
+        ]
+      )
+    end
+
+    test "variable in nested fragment is reported once per operation spreading it" do
+      assert_fails_validation(
+        """
+        query Foo {
+          ...FragA
+          ...FragB
+        }
+        query Bar {
+          ...FragA
+        }
+        query Baz {
+          field
+        }
+        fragment FragA on Type {
+          ...FragB
+        }
+        fragment FragB on Type {
+          field(b: $b)
+        }
+        """,
+        [],
+        [
+          undefined_variable("b", 15, "Foo", 1),
+          undefined_variable("b", 15, "Bar", 5),
+          error_count(2)
+        ]
+      )
+    end
+  end
+
+  defp error_count(expected) do
+    fn pairs ->
+      assert length(pairs) == expected,
+             "Expected #{expected} errors, found #{length(pairs)}"
+    end
   end
 end

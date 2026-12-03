@@ -13,22 +13,59 @@ defmodule Absinthe.Phase.Document.Validation.NoUndefinedVariables do
   """
   @spec run(Blueprint.t(), Keyword.t()) :: Phase.result_t()
   def run(input, _options \\ []) do
-    result = Blueprint.prewalk(input, &handle_node(&1, input.operations))
-    {:ok, result}
+    # Each operation paired with the names it uses but does not define.
+    scopes = Enum.map(input.operations, &{&1, undefined_names(&1)})
+
+    # A variable node is only reported against the operations that actually
+    # contain it: its own operation, or every operation that (transitively)
+    # spreads the fragment it appears in. Errors are therefore bounded by real
+    # (node, operation) pairs, and each check is a set lookup.
+    operations = Enum.map(scopes, fn {op, _} = scope -> walk(op, [scope]) end)
+
+    scopes_by_fragment = scopes_by_fragment_name(scopes)
+
+    fragments =
+      Enum.map(input.fragments, fn fragment ->
+        walk(fragment, Map.get(scopes_by_fragment, fragment.name, []))
+      end)
+
+    {:ok, %{input | operations: operations, fragments: fragments}}
   end
 
-  def handle_node(%Blueprint.Input.Variable{} = node, operations) do
+  @typep scope :: {Blueprint.Document.Operation.t(), MapSet.t(String.t())}
+
+  @spec undefined_names(Blueprint.Document.Operation.t()) :: MapSet.t(String.t())
+  defp undefined_names(op) do
+    defined = MapSet.new(op.variable_definitions, & &1.name)
+
+    for use <- op.variable_uses,
+        not MapSet.member?(defined, use.name),
+        into: MapSet.new(),
+        do: use.name
+  end
+
+  # Fragment name => scopes of the operations that use it, in operation order.
+  @spec scopes_by_fragment_name([scope]) :: %{String.t() => [scope]}
+  defp scopes_by_fragment_name(scopes) do
+    scopes
+    |> Enum.flat_map(fn {op, _} = scope ->
+      op.fragment_uses
+      |> Enum.map(& &1.name)
+      |> Enum.uniq()
+      |> Enum.map(&{&1, scope})
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  defp walk(node, scopes) do
+    Blueprint.prewalk(node, &handle_node(&1, scopes))
+  end
+
+  defp handle_node(%Blueprint.Input.Variable{} = node, scopes) do
     errors =
-      for op <- operations do
-        for var <- op.variable_uses, var.name == node.name do
-          if Enum.find(op.variable_definitions, &(&1.name == var.name)) do
-            []
-          else
-            [error(node, op)]
-          end
-        end
-      end
-      |> List.flatten()
+      for {op, undefined} <- scopes,
+          MapSet.member?(undefined, node.name),
+          do: error(node, op)
 
     node = %{node | errors: errors ++ node.errors}
 
@@ -41,7 +78,7 @@ defmodule Absinthe.Phase.Document.Validation.NoUndefinedVariables do
     end
   end
 
-  def handle_node(node, _) do
+  defp handle_node(node, _) do
     node
   end
 

@@ -25,7 +25,8 @@ defmodule Absinthe.Phase.Document.Validation.UniqueArgumentNames do
   # Find fields and directives to check arguments
   @spec handle_node(Blueprint.node_t()) :: Blueprint.node_t()
   defp handle_node(%argument_host{} = node) when argument_host in @argument_hosts do
-    arguments = Enum.map(node.arguments, &process(&1, node.arguments))
+    counts = Enum.frequencies_by(node.arguments, & &1.name)
+    arguments = Enum.map(node.arguments, &process(&1, counts))
     %{node | arguments: arguments}
   end
 
@@ -34,23 +35,16 @@ defmodule Absinthe.Phase.Document.Validation.UniqueArgumentNames do
   end
 
   # Check an argument, finding any duplicates
-  @spec process(Blueprint.Input.Argument.t(), [Blueprint.Input.Argument.t()]) ::
+  @spec process(Blueprint.Input.Argument.t(), %{String.t() => pos_integer}) ::
           Blueprint.Input.Argument.t()
-  defp process(argument, arguments) do
-    check_duplicates(argument, Enum.filter(arguments, &(&1.name == argument.name)))
-  end
-
-  # Add flags and errors if necessary for each argument.
-  @spec check_duplicates(Blueprint.Input.Argument.t(), [Blueprint.Input.Argument.t()]) ::
-          Blueprint.Input.Argument.t()
-  defp check_duplicates(argument, [_single]) do
-    argument
-  end
-
-  defp check_duplicates(argument, _multiple) do
-    argument
-    |> flag_invalid(:duplicate_name)
-    |> put_error(error(argument))
+  defp process(argument, counts) do
+    if Map.fetch!(counts, argument.name) > 1 do
+      argument
+      |> flag_invalid(:duplicate_name)
+      |> put_error(error(argument))
+    else
+      argument
+    end
   end
 
   # Generate an error for a duplicate argument.

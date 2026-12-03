@@ -8,7 +8,7 @@ defmodule Absinthe.Phase.Document.Arguments.VariableTypesMatch do
   use Absinthe.Phase
 
   alias Absinthe.Blueprint
-  alias Absinthe.Blueprint.Document.{Operation, Fragment}
+  alias Absinthe.Blueprint.Document.Operation
   alias Absinthe.Type
 
   def run(blueprint, _) do
@@ -31,29 +31,77 @@ defmodule Absinthe.Phase.Document.Arguments.VariableTypesMatch do
   # Each operation may define its own variables.
   # This checks that each fragment is simultaneously consistent with the
   # variables defined in each of the operations which use that fragment.
+  #
+  # Each fragment is walked once, checking every variable usage against each
+  # operation that uses it, rather than walked once per operation: a large
+  # fragment spread by many operations would otherwise cost their product.
   def check_fragments(%Blueprint{} = blueprint) do
+    scopes_by_fragment = scopes_by_fragment_name(blueprint.operations)
+
     blueprint
     |> Map.update!(:fragments, fn fragments ->
-      fragments
-      |> Enum.map(fn fragment ->
-        blueprint.operations
-        |> Enum.filter(&Operation.uses?(&1, fragment))
-        |> Enum.reduce(fragment, fn operation, fragment_acc ->
-          check_variable_types(operation, fragment_acc)
-        end)
+      Enum.map(fragments, fn fragment ->
+        case Map.get(scopes_by_fragment, fragment.name, []) do
+          [] -> fragment
+          scopes -> Blueprint.prewalk(fragment, &check_variable_type_in_scopes(&1, scopes))
+        end
       end)
     end)
   end
 
+  # Map each fragment name to {operation name, variable definitions} for the
+  # operations that use it, in operation order.
+  defp scopes_by_fragment_name(operations) do
+    operations
+    |> Enum.flat_map(fn op ->
+      scope = {op.name, variable_defs(op)}
+
+      op.fragment_uses
+      |> Enum.map(& &1.name)
+      |> Enum.uniq()
+      |> Enum.map(&{&1, scope})
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
+
+  defp variable_defs(op), do: Map.new(op.variable_definitions, &{&1.name, &1})
+
   def check_variable_types(%Operation{} = op) do
-    variable_defs = Map.new(op.variable_definitions, &{&1.name, &1})
+    variable_defs = variable_defs(op)
     Blueprint.prewalk(op, &check_variable_type(&1, op.name, variable_defs))
   end
 
-  def check_variable_types(%Operation{} = op, %Fragment.Named{} = fragment) do
-    variable_defs = Map.new(op.variable_definitions, &{&1.name, &1})
-    Blueprint.prewalk(fragment, &check_variable_type(&1, op.name, variable_defs))
+  # Apply the per-operation check for each operation in turn. Halting is only
+  # used to skip a node's children, so the node halts if any operation halts.
+  # Only nodes passing a variable depend on the operation, so other nodes are
+  # checked once rather than once per operation.
+  defp check_variable_type_in_scopes(node, scopes) do
+    if variable_input?(node) do
+      Enum.reduce(scopes, node, fn
+        {operation_name, variable_defs}, {:halt, node} ->
+          {:halt, unwrap(check_variable_type(node, operation_name, variable_defs))}
+
+        {operation_name, variable_defs}, node ->
+          check_variable_type(node, operation_name, variable_defs)
+      end)
+    else
+      check_variable_type(node, nil, %{})
+    end
   end
+
+  defp variable_input?(%{schema_node: nil}), do: false
+
+  defp variable_input?(%struct{
+         input_value: %Blueprint.Input.Value{raw: %{content: %Blueprint.Input.Variable{}}}
+       })
+       when struct in [Blueprint.Input.Field, Blueprint.Input.Argument] do
+    true
+  end
+
+  defp variable_input?(_), do: false
+
+  defp unwrap({:halt, node}), do: node
+  defp unwrap(node), do: node
 
   defp check_variable_type(%{schema_node: nil} = node, _, _) do
     {:halt, node}
