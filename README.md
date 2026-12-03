@@ -1,6 +1,6 @@
 # Absinthe
 
-[![Build Status](https://github.com/absinthe-graphql/absinthe/workflows/CI/badge.svg)](https://github.com/absinthe-graphql/absinthe/actions?query=workflow%3ACI)
+[![Build Status](https://github.com/absinthe-graphql/absinthe/actions/workflows/ci.yml/badge.svg)](https://github.com/absinthe-graphql/absinthe/actions/workflows/ci.yml)
 [![Version](https://img.shields.io/hexpm/v/absinthe.svg)](https://hex.pm/packages/absinthe)
 [![Hex Docs](https://img.shields.io/badge/hex-docs-lightgreen.svg)](https://hexdocs.pm/absinthe/)
 [![Download](https://img.shields.io/hexpm/dt/absinthe.svg)](https://hex.pm/packages/absinthe)
@@ -17,7 +17,7 @@ Goals:
 - Detailed error messages and documentation.
 - A focus on robustness and production-level performance.
 
-Please see the website at [https://absinthe-graphql.org](https://absinthe-graphql.org).
+Please see the documentation at [https://hexdocs.pm/absinthe](https://hexdocs.pm/absinthe).
 
 ## Why Use Absinthe?
 
@@ -72,21 +72,24 @@ Install from [Hex.pm](https://hex.pm/packages/absinthe):
 
 ```elixir
 def deps do
-  [{:absinthe, "~> 1.7.0"}]
+  [{:absinthe, "~> 1.13"}]
 end
 ```
 
-Note: Absinthe requires Elixir 1.10 or higher.
+Note: Absinthe requires Elixir 1.17 or higher.
 
 ## Upgrading
 
-See [CHANGELOG](./CHANGELOG.md) for upgrade steps between versions.
+See [CHANGELOG](./CHANGELOG.md) for upgrade steps between versions. For older
+major changes, see the upgrade guides for
+[v1.4](https://hexdocs.pm/absinthe/v1-4.html) and
+[v1.5](https://hexdocs.pm/absinthe/v1-5.html).
 
 ## Documentation
 
 - [Absinthe hexdocs](https://hexdocs.pm/absinthe).
-- For the tutorial, guides, and general information about Absinthe-related
-  projects, see [https://absinthe-graphql.org](https://absinthe-graphql.org).
+- For the tutorial, see [Getting Started](https://hexdocs.pm/absinthe/start.html).
+- For guides, see the [Overview](https://hexdocs.pm/absinthe/overview.html).
 
 ### Mix Tasks
 
@@ -101,9 +104,10 @@ See the [GitHub organization](https://github.com/absinthe-graphql).
 ## Community
 
 The project is under constant improvement by a growing list of
-contributors, and your feedback is important. Please join us in Slack
-(`#absinthe-graphql` under the Elixir Slack account) or the Elixir Forum
-(tagged `absinthe`).
+contributors, and your feedback is important. Please join us in the
+`#absinthe-graphql` channel on the [Elixir Slack](https://elixir-slack.community)
+or the [Elixir Discord](https://discord.gg/elixir), or on the
+[Elixir Forum](https://elixirforum.com/tag/absinthe) (tagged `absinthe`).
 
 Please remember that all interactions in our official spaces follow
 our [Code of Conduct](https://github.com/absinthe-graphql/.github/blob/main/CODE_OF_CONDUCT.md).
