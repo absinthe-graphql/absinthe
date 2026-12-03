@@ -284,6 +284,98 @@ defmodule Absinthe.Schema.Rule.DefaultEnumValuePresentTest do
         Code.eval_string(schema)
       end)
     end
+
+    test "passes when an input object field default_value is in an enum defined with the values shorthand" do
+      schema = """
+      defmodule ShorthandInputObjectSchema do
+        use Absinthe.Schema
+
+        query do
+          field :info, :channel do
+            arg :filter, :channel_filter
+            resolve fn _, _ -> {:ok, :red} end
+          end
+        end
+
+        input_object :channel_filter do
+          field :channel, :channel, default_value: :green
+        end
+
+        enum :channel, values: [:red, :green]
+      end
+      """
+
+      assert Code.eval_string(schema)
+    end
+
+    test "is enforced when an input object field default_value is not in an enum defined with the values shorthand" do
+      schema = """
+      defmodule BadShorthandInputObjectSchema do
+        use Absinthe.Schema
+
+        query do
+          field :info, :channel do
+            arg :filter, :channel_filter
+            resolve fn _, _ -> {:ok, :red} end
+          end
+        end
+
+        input_object :channel_filter do
+          field :channel, :channel, default_value: :other
+        end
+
+        enum :channel, values: [:red, :green]
+      end
+      """
+
+      error = ~r/The default_value for an enum must be present in the enum values/
+
+      assert_raise(Absinthe.Schema.Error, error, fn ->
+        Code.eval_string(schema)
+      end)
+    end
+
+    test "passes when a list default_value is in an enum defined with the values shorthand" do
+      schema = """
+      defmodule ShorthandListSchema do
+        use Absinthe.Schema
+
+        query do
+          field :info, list_of(:channel) do
+            arg :channels, list_of(:channel), default_value: [:red, :green]
+            resolve fn %{channels: channels}, _ -> {:ok, channels} end
+          end
+        end
+
+        enum :channel, values: [:red, :green]
+      end
+      """
+
+      assert Code.eval_string(schema)
+    end
+
+    test "is enforced when a list default_value has items not in an enum defined with the values shorthand" do
+      schema = """
+      defmodule BadShorthandListSchema do
+        use Absinthe.Schema
+
+        query do
+          field :info, list_of(:channel) do
+            arg :channels, list_of(:channel), default_value: [:red, :other]
+            resolve fn %{channels: channels}, _ -> {:ok, channels} end
+          end
+        end
+
+        enum :channel, values: [:red, :green]
+      end
+      """
+
+      error = ~r/The default_value for an enum must be present in the enum values/
+
+      assert_raise(Absinthe.Schema.Error, error, fn ->
+        Code.eval_string(schema)
+      end)
+    end
   end
 
   defp input_value(attrs) do
