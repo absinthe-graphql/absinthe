@@ -12,6 +12,15 @@ defmodule Absinthe.Fixtures.ArgumentsSchema do
     serialize fn value -> value end
   end
 
+  scalar :any_but_integer, open_ended: true do
+    parse fn
+      %Absinthe.Blueprint.Input.Integer{} -> :error
+      value -> {:ok, value}
+    end
+
+    serialize fn value -> value end
+  end
+
   scalar :input_name do
     parse fn %{value: value} -> {:ok, %{first_name: value}} end
     serialize fn %{first_name: name} -> name end
@@ -77,6 +86,11 @@ defmodule Absinthe.Fixtures.ArgumentsSchema do
     field :non_null_field, non_null(:string)
   end
 
+  input_object :entity_input do
+    field :name, non_null(:string)
+    field :value, :any
+  end
+
   input_object :filter do
     field :include, list_of(:integer)
     field :exclude, list_of(:integer)
@@ -88,6 +102,30 @@ defmodule Absinthe.Fixtures.ArgumentsSchema do
 
       resolve fn %{representations: representations}, _ ->
         {:ok, representations}
+      end
+    end
+
+    field :entity, :any do
+      arg :representation, :any
+
+      resolve fn %{representation: representation}, _ ->
+        {:ok, representation}
+      end
+    end
+
+    field :entity_value, :any do
+      arg :input, non_null(:entity_input)
+
+      resolve fn %{input: input}, _ ->
+        {:ok, input.value}
+      end
+    end
+
+    field :non_integers, list_of(:any_but_integer) do
+      arg :values, list_of(:any_but_integer)
+
+      resolve fn %{values: values}, _ ->
+        {:ok, values}
       end
     end
 
