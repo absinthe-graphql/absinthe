@@ -60,6 +60,18 @@ defmodule Absinthe.Phase.Schema do
     {:halt, node}
   end
 
+  defp handle_node(
+         %Blueprint.Input.Value{normalized: %Blueprint.Input.List{}} = node,
+         schema,
+         adapter
+       ) do
+    case Type.unwrap_non_null(node.schema_node) do
+      # The items of a list passed to an open ended scalar are not typed
+      %Type.Scalar{open_ended: true} -> {:halt, set_children(node, schema, adapter)}
+      _ -> set_children(node, schema, adapter)
+    end
+  end
+
   defp handle_node(node, schema, adapter) do
     set_children(node, schema, adapter)
   end
@@ -174,6 +186,9 @@ defmodule Absinthe.Phase.Schema do
 
   defp set_schema_node(%Blueprint.Input.List{} = node, parent, _schema, _adapter) do
     case Type.unwrap_non_null(parent.schema_node) do
+      %Type.Scalar{open_ended: true} = schema_node ->
+        %{node | schema_node: schema_node}
+
       %{of_type: internal_type} ->
         %{node | schema_node: internal_type}
 
