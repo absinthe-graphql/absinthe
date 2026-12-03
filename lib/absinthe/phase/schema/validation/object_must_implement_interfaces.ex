@@ -161,8 +161,13 @@ defmodule Absinthe.Phase.Schema.Validation.ObjectMustImplementInterfaces do
          field_ident,
          types
        ) do
-    %{interfaces: field_type_interfaces} = Map.get(types, field_type)
-    (interface_ident in field_type_interfaces && :ok) || {:error, field_ident}
+    case Map.get(types, field_type) do
+      %{interfaces: field_type_interfaces} ->
+        (interface_ident in field_type_interfaces && :ok) || {:error, field_ident}
+
+      _ ->
+        {:error, field_ident}
+    end
   end
 
   defp check_covariant(
@@ -202,8 +207,8 @@ defmodule Absinthe.Phase.Schema.Validation.ObjectMustImplementInterfaces do
          field_ident,
          types
        ) do
-    {_, itype} = Enum.find(types, fn {_, %{name: name}} -> name == iface_name end)
-    {_, type} = Enum.find(types, fn {_, %{name: name}} -> name == type_name end)
+    itype = Enum.find_value(types, fn {ident, %{name: name}} -> name == iface_name && ident end)
+    type = Enum.find_value(types, fn {ident, %{name: name}} -> name == type_name && ident end)
 
     check_covariant(itype, type, field_ident, types)
   end

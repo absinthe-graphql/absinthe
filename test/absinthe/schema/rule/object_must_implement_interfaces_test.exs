@@ -201,6 +201,77 @@ defmodule Absinthe.Schema.Rule.ObjectMustImplementInterfacesTest do
              InterfaceFieldsReferenceInterfaces.__absinthe_interface_implementors__()
   end
 
+  defmodule InterfaceFieldsReferenceEachOther do
+    use Absinthe.Schema
+
+    import_sdl """
+    interface Animal {
+      eats: [Food!]!
+    }
+
+    interface Food {
+      eatenBy: Animal!
+    }
+
+    type Cat implements Animal {
+      eats: [CatFood!]!
+    }
+
+    type Dog implements Animal {
+      eats: [DogFood!]!
+    }
+
+    type CatFood implements Food {
+      eatenBy: Cat!
+    }
+
+    type DogFood implements Food {
+      eatenBy: Dog!
+    }
+    """
+
+    query do
+      field :foo, :string
+    end
+
+    def hydrate(%Absinthe.Blueprint.Schema.InterfaceTypeDefinition{}, _) do
+      [{:resolve_type, &__MODULE__.resolve_type/2}]
+    end
+
+    def hydrate(_, _), do: []
+
+    def resolve_type(_, _), do: nil
+  end
+
+  test "interface fields can reference interfaces that reference them back" do
+    assert %{
+             animal: [:cat, :dog],
+             food: [:cat_food, :dog_food]
+           } ==
+             InterfaceFieldsReferenceEachOther.__absinthe_interface_implementors__()
+  end
+
+  test "is enforced for interface field types in SDL" do
+    assert_schema_error("invalid_interface_field_types_sdl", [
+      %{
+        extra: %{
+          fields: [:food],
+          object: :cat,
+          interface: :pet
+        },
+        phase: Absinthe.Phase.Schema.Validation.ObjectMustImplementInterfaces
+      },
+      %{
+        extra: %{
+          fields: [:food],
+          object: :fish,
+          interface: :pet
+        },
+        phase: Absinthe.Phase.Schema.Validation.ObjectMustImplementInterfaces
+      }
+    ])
+  end
+
   test "is enforced" do
     assert_schema_error("invalid_interface_types", [
       %{
