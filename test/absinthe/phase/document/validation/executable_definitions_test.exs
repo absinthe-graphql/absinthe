@@ -143,6 +143,36 @@ defmodule Absinthe.Phase.Document.Validation.ExecutableDefinitionsTest do
       assert "An extension of `Query` is not an executable definition" = message
     end
 
+    test "rejects a bare schema extension" do
+      assert {:error, %{execution: %{validation_errors: [error]}}, _} =
+               run_phase("extend schema", [])
+
+      assert %Absinthe.Phase.Error{phase: @phase, message: message} = error
+      assert "A schema extension is not an executable definition" = message
+    end
+
+    test "rejects a schema extension with a directive" do
+      document = """
+      extend schema @foo
+      query { hello }
+      """
+
+      assert {:error, %{execution: %{validation_errors: [error]}}, _} = run_phase(document, [])
+      assert %Absinthe.Phase.Error{phase: @phase, message: message} = error
+      assert "A schema extension is not an executable definition" = message
+    end
+
+    test "rejects a schema extension with operation types after an operation" do
+      document = """
+      query { hello }
+      extend schema { query: Query }
+      """
+
+      assert {:error, %{execution: %{validation_errors: [error]}}, _} = run_phase(document, [])
+      assert %Absinthe.Phase.Error{phase: @phase, message: message} = error
+      assert "A schema extension is not an executable definition" = message
+    end
+
     test "produces one error per offending definition" do
       document = """
       directive @one on FIELD
