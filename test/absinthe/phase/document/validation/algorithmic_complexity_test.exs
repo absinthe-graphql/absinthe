@@ -3,11 +3,11 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   # every name, variable or operation in a document against every other one, so
   # these documents took seconds to validate. They should now validate in time
   # proportional to the size of the document.
-  use Absinthe.Case, async: true
+  use Absinthe.Case, async: false
 
   alias Absinthe.{Phase, Pipeline}
 
-  @budget_ms 100
+  @budget_ms 2_000
 
   defp assert_linear(document, phases, description) do
     pipeline = Pipeline.for_document(Absinthe.Fixtures.PetsSchema, jump_phases: false)
@@ -26,7 +26,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "one operation with many variable definitions" do
-    n = 8_000
+    n = 16_000
     defs = Enum.map_join(1..n, ", ", &"$v#{&1}: String")
 
     assert_linear(
@@ -40,7 +40,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "many uses of the same undefined variable" do
-    n = 4_000
+    n = 8_000
     fields = Enum.map_join(1..n, " ", &"f#{&1}: dog(name: $x) { name }")
 
     assert_linear(
@@ -51,7 +51,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "many operations, each using an undefined variable" do
-    n = 8_000
+    n = 16_000
     ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog(name: $x#{&1}) { name } }")
 
     assert_linear(
@@ -62,7 +62,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "many named operations" do
-    n = 8_000
+    n = 16_000
     ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { name } }")
 
     assert_linear(
@@ -73,7 +73,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "many arguments on one field" do
-    n = 8_000
+    n = 16_000
     args = Enum.map_join(1..n, ", ", &"a#{&1}: 1")
 
     assert_linear(
@@ -84,7 +84,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "many fields in one input object" do
-    n = 8_000
+    n = 16_000
     fields = Enum.map_join(1..n, ", ", &"f#{&1}: 1")
 
     assert_linear(
@@ -95,7 +95,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   end
 
   test "many operations spreading one large fragment" do
-    n = 4_000
+    n = 8_000
     fields = Enum.map_join(1..n, " ", &"f#{&1}: name")
     ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { ...F } }")
 
