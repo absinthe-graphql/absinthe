@@ -74,6 +74,62 @@ defmodule Absinthe.Execution.ArgumentsTest do
         run(@graphql, @schema)
       )
     end
+
+    @graphql """
+    query {
+      entity(representation: [1, "a", true, null])
+    }
+    """
+    test "supports passing a list directly" do
+      assert_data(%{"entity" => [1, "a", true, nil]}, run(@graphql, @schema))
+    end
+
+    @graphql """
+    query($representation: Any) {
+      entity(representation: $representation)
+    }
+    """
+    test "supports passing a list through variables" do
+      assert_data(
+        %{"entity" => [1, ["a"], %{"b" => 1}]},
+        run(@graphql, @schema, variables: %{"representation" => [1, ["a"], %{"b" => 1}]})
+      )
+    end
+
+    @graphql """
+    query {
+      entities(representations: [[1, 2]])
+    }
+    """
+    test "supports passing a list as an item of a list" do
+      assert_data(%{"entities" => [[1, 2]]}, run(@graphql, @schema))
+    end
+
+    @graphql """
+    query($input: EntityInput!) {
+      entityValue(input: $input)
+    }
+    """
+    test "supports passing a list in an input object field through variables" do
+      assert_data(
+        %{"entityValue" => [true, false]},
+        run(@graphql, @schema,
+          variables: %{"input" => %{"name" => "a", "value" => [true, false]}}
+        )
+      )
+    end
+
+    @graphql """
+    query {
+      nonIntegers(values: [1])
+    }
+    """
+    test "still validates each item of a list of open ended scalars" do
+      assert_error_message(
+        ~s(Argument "values" has invalid value [1].\nIn element #1: Expected type "AnyButInteger", found 1.),
+        run(@graphql, @schema)
+      )
+    end
   end
 
   describe "errors" do

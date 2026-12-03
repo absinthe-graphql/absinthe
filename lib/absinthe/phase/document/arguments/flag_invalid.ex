@@ -30,6 +30,15 @@ defmodule Absinthe.Phase.Document.Arguments.FlagInvalid do
     check_child(node, node.input_value.normalized, :bad_field)
   end
 
+  defp handle_node(
+         %Blueprint.Input.List{
+           schema_node: %Type.Scalar{open_ended: true},
+           items: [%{schema_node: nil} | _]
+         } = node
+       ) do
+    node
+  end
+
   defp handle_node(%Blueprint.Input.List{} = node) do
     check_children(node, node.items |> Enum.map(& &1.normalized), :bad_list)
   end
