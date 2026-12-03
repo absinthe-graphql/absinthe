@@ -12,12 +12,20 @@ defmodule Absinthe.Phase.Document.Validation.FieldsOnCorrectType do
   """
   @spec run(Blueprint.t(), Keyword.t()) :: Phase.result_t()
   def run(input, _options \\ []) do
-    result = Blueprint.prewalk(input, &handle_node(&1, input))
+    # First definition wins for duplicated names, matching Enum.find.
+    fragments =
+      input.fragments
+      |> Enum.reverse()
+      |> Map.new(&{&1.name, &1})
+
+    result = Blueprint.prewalk(input, &handle_node(&1, input, fragments))
     {:ok, result}
   end
 
-  @spec handle_node(Blueprint.node_t(), Schema.t()) :: Blueprint.node_t()
-  defp handle_node(%Blueprint.Document.Operation{schema_node: nil} = node, _) do
+  @spec handle_node(Blueprint.node_t(), Blueprint.t(), %{
+          String.t() => Blueprint.Document.Fragment.Named.t()
+        }) :: Blueprint.node_t()
+  defp handle_node(%Blueprint.Document.Operation{schema_node: nil} = node, _, _) do
     error = %Phase.Error{
       phase: __MODULE__,
       message: "Operation \"#{node.type}\" not supported",
@@ -31,7 +39,8 @@ defmodule Absinthe.Phase.Document.Validation.FieldsOnCorrectType do
 
   defp handle_node(
          %{selections: selections, schema_node: parent_schema_node} = node,
-         %{schema: schema} = input
+         %{schema: schema} = input,
+         fragments
        )
        when not is_nil(parent_schema_node) do
     possible_parent_types = possible_types(parent_schema_node, schema)
@@ -53,7 +62,7 @@ defmodule Absinthe.Phase.Document.Validation.FieldsOnCorrectType do
           )
 
         %Blueprint.Document.Fragment.Spread{errors: []} = spread ->
-          fragment = Enum.find(input.fragments, &(&1.name == spread.name))
+          fragment = Map.fetch!(fragments, spread.name)
           possible_child_types = possible_types(fragment.schema_node, schema)
 
           if Enum.any?(possible_child_types, &(&1 in possible_parent_types)) do
@@ -78,7 +87,7 @@ defmodule Absinthe.Phase.Document.Validation.FieldsOnCorrectType do
     %{node | selections: selections}
   end
 
-  defp handle_node(node, _) do
+  defp handle_node(node, _, _) do
     node
   end
 

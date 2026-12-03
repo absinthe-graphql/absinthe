@@ -12,12 +12,13 @@ defmodule Absinthe.Phase.Document.Validation.NoUnusedFragments do
   """
   @spec run(Blueprint.t(), Keyword.t()) :: Phase.result_t()
   def run(input, _options \\ []) do
-    result = Blueprint.prewalk(input, &handle_node(&1, input.operations))
+    used = for op <- input.operations, use <- op.fragment_uses, into: MapSet.new(), do: use.name
+    result = Blueprint.prewalk(input, &handle_node(&1, used))
     {:ok, result}
   end
 
-  def handle_node(%Blueprint.Document.Fragment.Named{} = node, operations) do
-    if uses?(node, operations) do
+  defp handle_node(%Blueprint.Document.Fragment.Named{} = node, used) do
+    if MapSet.member?(used, node.name) do
       node
     else
       node
@@ -26,14 +27,8 @@ defmodule Absinthe.Phase.Document.Validation.NoUnusedFragments do
     end
   end
 
-  def handle_node(node, _) do
+  defp handle_node(node, _) do
     node
-  end
-
-  @spec uses?(Blueprint.Document.Fragment.Named.t(), [Blueprint.Document.Operation.t()]) ::
-          boolean
-  defp uses?(node, operations) do
-    Enum.any?(operations, &Blueprint.Document.Operation.uses?(&1, node))
   end
 
   # Generate the error for the node
