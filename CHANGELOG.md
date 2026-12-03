@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.13.0](https://github.com/absinthe-graphql/absinthe/compare/v1.12.0...v1.13.0) (2026-12-03)
+
+
+### Features
+
+* Emit operation :exception telemetry event when a pipeline phase… ([#1443](https://github.com/absinthe-graphql/absinthe/issues/1443)) ([786ed7e](https://github.com/absinthe-graphql/absinthe/commit/786ed7ea120138f89ec9decc2b8b80febbd00bfd))
+
+
+### Bug Fixes
+
+* handle Unicode surrogate escapes in string values ([#1460](https://github.com/absinthe-graphql/absinthe/issues/1460)) ([74af95b](https://github.com/absinthe-graphql/absinthe/commit/74af95b7fd74f507ab005fce677cb7e46f77ee86))
+* keep subscriptions on different topics apart when they share a context_id ([#1472](https://github.com/absinthe-graphql/absinthe/issues/1472)) ([dd09906](https://github.com/absinthe-graphql/absinthe/commit/dd09906fa564af0b7b6b3cbc4f8d9144d524dc8d))
+* make document validation linear in the size of the document ([GHSA-qp6v-cp4h-xg9f](https://github.com/absinthe-graphql/absinthe/security/advisories/GHSA-qp6v-cp4h-xg9f)) ([c139a6f](https://github.com/absinthe-graphql/absinthe/commit/c139a6ff77271aad665492c98841989729f25d07)). Undefined-variable errors are now reported only against the operations that contain the variable.
+* reject integers with no finite float representation ([#1457](https://github.com/absinthe-graphql/absinthe/issues/1457)) ([68486bc](https://github.com/absinthe-graphql/absinthe/commit/68486bc958ddac2d9a63525fab7855ae6670d840))
+* render map scalar default values as GraphQL literals in introspection ([#1471](https://github.com/absinthe-graphql/absinthe/issues/1471)) ([220106a](https://github.com/absinthe-graphql/absinthe/commit/220106a711203e276e542675f1892c4a650f8593)), closes [#1415](https://github.com/absinthe-graphql/absinthe/issues/1415)
+* stop escaping forward slashes when rendering string values ([#1475](https://github.com/absinthe-graphql/absinthe/issues/1475)) ([e8b9773](https://github.com/absinthe-graphql/absinthe/commit/e8b9773f23698c86715ec18a5de10a64a9d0d1d1))
+* Update decimal dep to address CVE and update CI to use centralized workflows and docs ([#1477](https://github.com/absinthe-graphql/absinthe/issues/1477)) ([d58c058](https://github.com/absinthe-graphql/absinthe/commit/d58c058eed66f798ad8c55cdea64ae2c33f27058))
+* widen Absinthe.Pipeline.run/2 error spec to the reason phases actually return ([#1468](https://github.com/absinthe-graphql/absinthe/issues/1468)) ([f766bee](https://github.com/absinthe-graphql/absinthe/commit/f766beee4061a3eb724a73ed62857e8d9d37b3dc)), closes [#1467](https://github.com/absinthe-graphql/absinthe/issues/1467)
+
 ## [1.12.0](https://github.com/absinthe-graphql/absinthe/compare/v1.11.0...v1.12.0) (2026-09-02)
 
 
