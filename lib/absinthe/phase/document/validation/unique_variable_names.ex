@@ -15,9 +15,11 @@ defmodule Absinthe.Phase.Document.Validation.UniqueVariableNames do
   def run(input, _options \\ []) do
     operations =
       for operation <- input.operations do
+        counts = Enum.frequencies_by(operation.variable_definitions, & &1.name)
+
         variable_definitions =
           for variable <- operation.variable_definitions do
-            process(variable, operation.variable_definitions)
+            process(variable, counts)
           end
 
         %{operation | variable_definitions: variable_definitions}
@@ -27,26 +29,16 @@ defmodule Absinthe.Phase.Document.Validation.UniqueVariableNames do
     {:ok, result}
   end
 
-  @spec process(Blueprint.Document.VariableDefinition.t(), [
+  @spec process(Blueprint.Document.VariableDefinition.t(), %{String.t() => pos_integer}) ::
           Blueprint.Document.VariableDefinition.t()
-        ]) :: Blueprint.Document.VariableDefinition.t()
-  defp process(variable_definition, variable_definitions) do
-    if duplicate?(variable_definitions, variable_definition) do
+  defp process(variable_definition, counts) do
+    if Map.fetch!(counts, variable_definition.name) > 1 do
       variable_definition
       |> flag_invalid(:duplicate_name)
       |> put_error(error(variable_definition))
     else
       variable_definition
     end
-  end
-
-  # Whether a duplicate variable_definition is present
-  @spec duplicate?(
-          [Blueprint.Document.VariableDefinition.t()],
-          Blueprint.Document.VariableDefinition.t()
-        ) :: boolean
-  defp duplicate?(variable_definitions, variable_definition) do
-    Enum.count(variable_definitions, &(&1.name == variable_definition.name)) > 1
   end
 
   # Generate an error for a duplicate variable_definition.

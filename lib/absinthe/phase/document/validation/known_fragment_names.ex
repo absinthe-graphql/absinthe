@@ -13,21 +13,20 @@ defmodule Absinthe.Phase.Document.Validation.KnownFragmentNames do
   """
   @spec run(Blueprint.t(), Keyword.t()) :: Phase.result_t()
   def run(input, _options \\ []) do
-    result = Blueprint.prewalk(input, &handle_node(&1, input))
+    fragment_names = MapSet.new(input.fragments, & &1.name)
+    result = Blueprint.prewalk(input, &handle_node(&1, fragment_names))
     {:ok, result}
   end
 
   # Find the root and check for multiple anonymous operations
-  @spec handle_node(Blueprint.node_t(), Blueprint.t()) :: Blueprint.node_t()
-  defp handle_node(%Blueprint.Document.Fragment.Spread{} = node, blueprint) do
-    case Blueprint.fragment(blueprint, node.name) do
-      nil ->
-        node
-        |> flag_invalid(:bad_fragment_name)
-        |> put_error(error(node))
-
-      _ ->
-        node
+  @spec handle_node(Blueprint.node_t(), MapSet.t(String.t())) :: Blueprint.node_t()
+  defp handle_node(%Blueprint.Document.Fragment.Spread{} = node, fragment_names) do
+    if MapSet.member?(fragment_names, node.name) do
+      node
+    else
+      node
+      |> flag_invalid(:bad_fragment_name)
+      |> put_error(error(node))
     end
   end
 

@@ -19,7 +19,8 @@ defmodule Absinthe.Phase.Document.Validation.UniqueInputFieldNames do
   # Find input objects
   @spec handle_node(Blueprint.node_t()) :: Blueprint.node_t()
   defp handle_node(%{normalized: %Blueprint.Input.Object{} = node} = parent) do
-    fields = Enum.map(node.fields, &process(&1, node.fields))
+    counts = Enum.frequencies_by(node.fields, & &1.name)
+    fields = Enum.map(node.fields, &process(&1, counts))
     node = %{node | fields: fields}
     %{parent | normalized: node}
   end
@@ -29,23 +30,16 @@ defmodule Absinthe.Phase.Document.Validation.UniqueInputFieldNames do
   end
 
   # Check an input field, finding any duplicates
-  @spec process(Blueprint.Input.Field.t(), [Blueprint.Input.Field.t()]) ::
+  @spec process(Blueprint.Input.Field.t(), %{String.t() => pos_integer}) ::
           Blueprint.Input.Field.t()
-  defp process(field, fields) do
-    check_duplicates(field, Enum.filter(fields, &(&1.name == field.name)))
-  end
-
-  # Add flags and errors if necessary for each input field
-  @spec check_duplicates(Blueprint.Input.Field.t(), [Blueprint.Input.Field.t()]) ::
-          Blueprint.Input.Field.t()
-  defp check_duplicates(field, [_single]) do
-    field
-  end
-
-  defp check_duplicates(field, _multiple) do
-    field
-    |> flag_invalid(:duplicate_name)
-    |> put_error(error(field))
+  defp process(field, counts) do
+    if Map.fetch!(counts, field.name) > 1 do
+      field
+      |> flag_invalid(:duplicate_name)
+      |> put_error(error(field))
+    else
+      field
+    end
   end
 
   # Generate an error for an input field
