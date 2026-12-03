@@ -2,7 +2,7 @@ defmodule Absinthe.Mixfile do
   use Mix.Project
 
   @source_url "https://github.com/absinthe-graphql/absinthe"
-  @version "1.12.0"
+  @version "1.13.0"
 
   def project do
     [
@@ -59,7 +59,6 @@ defmodule Absinthe.Mixfile do
       ],
       licenses: ["MIT"],
       links: %{
-        Website: "https://absinthe-graphql.org",
         Changelog: "#{@source_url}/blob/main/CHANGELOG.md",
         GitHub: @source_url
       }
@@ -83,6 +82,7 @@ defmodule Absinthe.Mixfile do
       {:ex_doc, "~> 0.22", only: :dev},
       {:benchee, ">= 1.0.0", only: :dev},
       {:dialyxir, "~> 1.1", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.14", only: [:dev, :test], runtime: false},
       {:makeup_graphql, "~> 0.1.0", only: :dev}
     ]
   end

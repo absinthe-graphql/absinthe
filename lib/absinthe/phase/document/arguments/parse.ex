@@ -54,10 +54,11 @@ defmodule Absinthe.Phase.Document.Arguments.Parse do
   end
 
   defp build_value(
-         %Input.Object{} = normalized,
+         %{__struct__: struct} = normalized,
          %Type.Scalar{open_ended: true} = schema_node,
          context
-       ) do
+       )
+       when struct in [Input.Object, Input.List] do
     case Type.Scalar.parse(schema_node, normalized, context) do
       :error ->
         {:error, :bad_parse}

@@ -13,35 +13,29 @@ defmodule Absinthe.Phase.Document.Validation.NoUnusedVariables do
   """
   @spec run(Blueprint.t(), Keyword.t()) :: Phase.result_t()
   def run(input, _options \\ []) do
-    result = Blueprint.prewalk(input, &handle_node(&1, input.operations))
-    {:ok, result}
+    operations = Enum.map(input.operations, &process_operation/1)
+    {:ok, %{input | operations: operations}}
   end
 
-  def handle_node(%Blueprint.Document.VariableDefinition{} = node, operations) do
-    errors =
-      for op <- operations do
-        for var <- op.variable_definitions, var.name == node.name do
-          if Enum.find(op.variable_uses, &(&1.name == var.name)) do
-            []
-          else
-            [error(node, op)]
-          end
+  # Variable definitions belong to exactly one operation, so each is checked
+  # only against the uses of its own operation. Uses are indexed once per
+  # operation to keep this linear in the size of the document.
+  @spec process_operation(Blueprint.Document.Operation.t()) :: Blueprint.Document.Operation.t()
+  defp process_operation(op) do
+    used = MapSet.new(op.variable_uses, & &1.name)
+
+    variable_definitions =
+      Enum.map(op.variable_definitions, fn node ->
+        if MapSet.member?(used, node.name) do
+          node
+        else
+          node
+          |> put_error(error(node, op))
+          |> flag_invalid(:unused)
         end
-      end
-      |> List.flatten()
+      end)
 
-    case errors do
-      [] ->
-        node
-
-      errors ->
-        %{node | errors: errors ++ node.errors}
-        |> flag_invalid(:unused)
-    end
-  end
-
-  def handle_node(node, _) do
-    node
+    %{op | variable_definitions: variable_definitions}
   end
 
   # Generate the error for the node

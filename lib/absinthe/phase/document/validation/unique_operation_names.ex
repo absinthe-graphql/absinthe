@@ -12,36 +12,31 @@ defmodule Absinthe.Phase.Document.Validation.UniqueOperationNames do
   """
   @spec run(Blueprint.t(), Keyword.t()) :: Phase.result_t()
   def run(input, _options \\ []) do
+    counts = Enum.frequencies_by(input.operations, & &1.name)
+
     operations =
       for operation <- input.operations do
-        process(operation, input.operations)
+        process(operation, counts)
       end
 
     result = %{input | operations: operations}
     {:ok, result}
   end
 
-  @spec process(Blueprint.Document.Operation.t(), [Blueprint.Document.Operation.t()]) ::
+  @spec process(Blueprint.Document.Operation.t(), %{(String.t() | nil) => pos_integer}) ::
           Blueprint.Document.Operation.t()
   defp process(%{name: nil} = operation, _) do
     operation
   end
 
-  defp process(operation, operations) do
-    if duplicate?(operations, operation) do
+  defp process(operation, counts) do
+    if Map.fetch!(counts, operation.name) > 1 do
       operation
       |> flag_invalid(:duplicate_name)
       |> put_error(error(operation))
     else
       operation
     end
-  end
-
-  # Whether a duplicate operation is present
-  @spec duplicate?([Blueprint.Document.Operation.t()], Blueprint.Document.Operation.t()) ::
-          boolean
-  defp duplicate?(operations, operation) do
-    Enum.count(operations, &(&1.name == operation.name)) > 1
   end
 
   # Generate an error for a duplicate operation.
