@@ -207,8 +207,8 @@ defmodule Absinthe.Phase.Schema.Validation.ObjectMustImplementInterfaces do
          field_ident,
          types
        ) do
-    {itype, _} = Enum.find(types, fn {_, %{name: name}} -> name == iface_name end)
-    {type, _} = Enum.find(types, fn {_, %{name: name}} -> name == type_name end)
+    itype = Enum.find_value(types, fn {ident, %{name: name}} -> name == iface_name && ident end)
+    type = Enum.find_value(types, fn {ident, %{name: name}} -> name == type_name && ident end)
 
     check_covariant(itype, type, field_ident, types)
   end
