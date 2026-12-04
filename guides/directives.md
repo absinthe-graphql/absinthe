@@ -55,8 +55,9 @@ query GetItem($hideName: Boolean!) {
 
 ## Type system directives
 
-Type system directives are applied in your schema. Absinthe provides three
-built-in type system directives: `@deprecated`, `@specifiedBy`, and `@oneOf`.
+Type system directives are applied in your schema. Absinthe provides the three
+built-in type system directives from the specification, `@deprecated`,
+`@specifiedBy`, and `@oneOf`, as well as the proposed `@semanticNonNull`.
 
 ### `@deprecated`
 
@@ -189,3 +190,51 @@ the input type, so clients and tooling can detect them:
   }
 }
 ```
+
+### `@semanticNonNull`
+
+`@semanticNonNull` comes from the
+[GraphQL Nullability Working Group](https://github.com/graphql/nullability-wg)
+and is not yet part of the GraphQL specification.
+
+It marks a nullable field as one that is only `null` when an error occurred. The
+field stays nullable, so an error in its resolver nulls just that field instead
+of propagating up to its parent the way `non_null/1` does. Clients that
+understand the directive, such as Relay, Apollo Kotlin and GraphQL Code
+Generator, can then treat the field as non-null and handle the error themselves.
+
+Apply it with the `directive` macro inside a `field` block:
+
+```elixir
+object :user do
+  field :email, :string do
+    directive :semantic_non_null
+  end
+
+  field :tags, list_of(:string) do
+    directive :semantic_non_null, levels: [0, 1]
+  end
+end
+```
+
+`levels` says which positions are semantically non-null: `0` is the field
+itself, `1` is the items of a list, and so on. It defaults to `[0]`.
+
+This produces the following in the GraphQL schema (descriptions omitted):
+
+```graphql
+directive @semanticNonNull(levels: [Int!]! = [0]) on FIELD_DEFINITION
+
+type User {
+  email: String @semanticNonNull
+  tags: [String] @semanticNonNull(levels: [0, 1])
+}
+```
+
+The directive definition appears in the SDL and in introspection only for
+schemas that apply it, so schemas that don't use it are unchanged.
+
+Absinthe does not change how these fields resolve, and it does not check that a
+resolver only returns `null` alongside an error. Introspection does not include
+directives applied to fields, so clients need the SDL from
+`mix absinthe.schema.sdl` to see which fields are marked.

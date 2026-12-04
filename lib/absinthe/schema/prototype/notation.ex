@@ -62,6 +62,20 @@ defmodule Absinthe.Schema.Prototype.Notation do
         end)
       end
 
+      directive :semantic_non_null do
+        description """
+        Indicates that a position is semantically non-null: it is only null if there is a matching error in the `errors` array.
+        """
+
+        arg :levels, non_null(list_of(non_null(:integer))),
+          default_value: [0],
+          description:
+            "The list levels that are semantically non-null. 0 is the field itself, 1 is the items of a list, and so on."
+
+        repeatable false
+        on [:field_definition]
+      end
+
       def pipeline(pipeline) do
         pipeline
         |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.Validation.QueryTypeMustBeObject)
