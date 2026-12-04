@@ -11,6 +11,24 @@ defmodule Absinthe.Phase.ParseTest do
     assert {:error, _} = run("{ user(id: 2 { name } }")
   end
 
+  test "parses a float with no fractional part right after another token" do
+    assert {:ok, res} = run("{ a(f:1e5) }")
+
+    path = [
+      Access.key!(:definitions),
+      Access.at(0),
+      Access.key!(:selection_set),
+      Access.key!(:selections),
+      Access.at(0),
+      Access.key!(:arguments),
+      Access.at(0),
+      Access.key!(:value)
+    ]
+
+    assert %Absinthe.Language.FloatValue{value: 100_000.0, loc: %{line: 1, column: 7}} =
+             get_in(res, path)
+  end
+
   @graphql """
   query {
     item(this-won't-lex)
@@ -171,6 +189,30 @@ defmodule Absinthe.Phase.ParseTest do
   """
   test "can parse 'on' in different contexts" do
     assert {:ok, _} = run(@query)
+  end
+
+  test "returns a located error for a float value out of range" do
+    assert {:error, bp} = Absinthe.Phase.Parse.run("{ a(f: 1.0e999) }", jump_phases: false)
+
+    assert [
+             %Absinthe.Phase.Error{
+               locations: [%{line: 1, column: 8}],
+               message: "Float value is out of range",
+               phase: Absinthe.Phase.Parse
+             }
+           ] = bp.execution.validation_errors
+
+    for document <- [
+          "{ a(f: -1e999) }",
+          "{ a(f: 2e308) }",
+          "query($v: Float = 1e999) { a(f: $v) }"
+        ] do
+      assert {:error, bp} = Absinthe.Phase.Parse.run(document, jump_phases: false)
+      assert [%{message: "Float value is out of range"}] = bp.execution.validation_errors
+    end
+
+    assert {:ok, _} = run("{ a(f: 1.7976931348623157e308) }")
+    assert {:ok, _} = run("{ a(f: 1e-999) }")
   end
 
   @query """

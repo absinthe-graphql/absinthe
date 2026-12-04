@@ -529,8 +529,11 @@ extract_integer({_Token, _Loc, Value}) ->
 
 % Float
 
-extract_float({_Token, _Loc, Value}) ->
-  {Float, []} = string:to_float(Value), Float.
+extract_float({_Token, Loc, Value}) ->
+  case string:to_float(Value) of
+    {Float, []} -> Float;
+    {error, no_float} -> return_error(Loc, ["Float value is out of range"])
+  end.
 
 % Boolean
 
