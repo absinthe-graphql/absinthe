@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.13.1](https://github.com/absinthe-graphql/absinthe/compare/v1.13.0...v1.13.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* accept list values for open ended scalars ([#1482](https://github.com/absinthe-graphql/absinthe/issues/1482)) ([24399ca](https://github.com/absinthe-graphql/absinthe/commit/24399cadec807208939b44b4be2b1e2e98a16957))
+* add compile-time dependency for modules imported with {} ([#1500](https://github.com/absinthe-graphql/absinthe/issues/1500)) ([0de969a](https://github.com/absinthe-graphql/absinthe/commit/0de969a8ed6054d79c39aff83f34e494d0a5593b))
+* locate a float with no fractional part at its source text ([#1494](https://github.com/absinthe-graphql/absinthe/issues/1494)) ([18db897](https://github.com/absinthe-graphql/absinthe/commit/18db897b7d518b037654cf67679e920ddd935093))
+* reject a schema extension as not executable instead of raising ([#1497](https://github.com/absinthe-graphql/absinthe/issues/1497)) ([e8dc9d8](https://github.com/absinthe-graphql/absinthe/commit/e8dc9d867bfb69c6a2e6ff216f01fd35dcd4dbd9))
+* render default values of macro-defined schemas in SDL ([#1474](https://github.com/absinthe-graphql/absinthe/issues/1474)) ([1420ffd](https://github.com/absinthe-graphql/absinthe/commit/1420ffdb3a3427c8341eac3a1e0e4eb7050ecda1))
+* return a located error for a float value out of range ([#1495](https://github.com/absinthe-graphql/absinthe/issues/1495)) ([bc93eb4](https://github.com/absinthe-graphql/absinthe/commit/bc93eb40c3452ac2e0224e261401003c7f80c36a))
+* return a located error for an unknown directive location ([#1496](https://github.com/absinthe-graphql/absinthe/issues/1496)) ([f4b9f9b](https://github.com/absinthe-graphql/absinthe/commit/f4b9f9bbdfafac7d14c4098b460cff9ec8307759))
+* stop infinite loop validating SDL interface field types ([#1484](https://github.com/absinthe-graphql/absinthe/issues/1484)) ([e8ce155](https://github.com/absinthe-graphql/absinthe/commit/e8ce155bc2c2b748da1715f8c561b478dd7201a6))
+* validate enum default values for enums defined with the values shorthand ([#1473](https://github.com/absinthe-graphql/absinthe/issues/1473)) ([a89d23d](https://github.com/absinthe-graphql/absinthe/commit/a89d23d3e31bbe171a60cd810588d59bb210fa35))
+
 ## [1.13.0](https://github.com/absinthe-graphql/absinthe/compare/v1.12.0...v1.13.0) (2026-12-03)
 
 
