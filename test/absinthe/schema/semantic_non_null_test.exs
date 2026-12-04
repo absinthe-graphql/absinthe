@@ -48,6 +48,42 @@ defmodule Absinthe.Schema.SemanticNonNullTest do
     end
   end
 
+  defmodule PrototypeWithOwnDirective do
+    use Absinthe.Schema.Prototype
+
+    directive :semantic_non_null do
+      arg :levels, list_of(:integer), default_value: [0]
+      on [:field_definition]
+    end
+  end
+
+  defmodule PrototypeWithOwnDirectiveSchema do
+    use Absinthe.Schema
+
+    @prototype_schema PrototypeWithOwnDirective
+
+    query do
+      field :email, :string do
+        directive :semantic_non_null
+      end
+    end
+  end
+
+  defmodule SchemaDeclaringDirective do
+    use Absinthe.Schema
+
+    directive :semantic_non_null do
+      arg :levels, list_of(:integer), default_value: [0]
+      on [:field_definition]
+    end
+
+    query do
+      field :email, :string do
+        directive :semantic_non_null
+      end
+    end
+  end
+
   defmodule SchemaWithoutDirective do
     use Absinthe.Schema
 
@@ -121,6 +157,36 @@ defmodule Absinthe.Schema.SemanticNonNullTest do
              email: String @semanticNonNull
            }
            """
+  end
+
+  test "a prototype that defines its own directive keeps it instead of the built-in" do
+    assert {:ok, %{data: %{"__schema" => %{"directives" => directives}}}} =
+             Absinthe.run(@directives_query, PrototypeWithOwnDirectiveSchema)
+
+    assert [%{"args" => [%{"type" => %{"kind" => "LIST"}}]}] =
+             Enum.filter(directives, &(&1["name"] == "semanticNonNull"))
+
+    refute Absinthe.Schema.to_sdl(PrototypeWithOwnDirectiveSchema) =~ "directive @semanticNonNull"
+  end
+
+  test "a schema that declares the directive itself renders only its own definition" do
+    assert Absinthe.Schema.to_sdl(SchemaDeclaringDirective) == """
+           schema {
+             query: RootQueryType
+           }
+
+           directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+
+           type RootQueryType {
+             email: String @semanticNonNull
+           }
+           """
+
+    assert {:ok, %{data: %{"__schema" => %{"directives" => directives}}}} =
+             Absinthe.run(@directives_query, SchemaDeclaringDirective)
+
+    assert [%{"args" => [%{"type" => %{"kind" => "LIST"}}]}] =
+             Enum.filter(directives, &(&1["name"] == "semanticNonNull"))
   end
 
   test "a schema that does not apply the directive leaves it out of SDL" do

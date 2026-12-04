@@ -422,9 +422,8 @@ defmodule Absinthe.Schema.Notation.SDL.Render do
   defp repeatable(_), do: empty()
 
   defp semantic_non_null_definition(bp) do
-    if Blueprint.Schema.applies_directive?(bp, :semantic_non_null) do
-      prototype = bp.prototype_schema.__absinthe_blueprint__()
-      [Blueprint.Schema.lookup_directive(prototype, :semantic_non_null)]
+    if Absinthe.Type.BuiltIns.SemanticNonNull.exposed_by?(bp) do
+      [Absinthe.Type.BuiltIns.SemanticNonNull.definition()]
     else
       []
     end

@@ -232,7 +232,9 @@ type User {
 ```
 
 The directive definition appears in the SDL and in introspection only for
-schemas that apply it, so schemas that don't use it are unchanged.
+schemas that apply it, so schemas that don't use it are unchanged. If your
+prototype schema or your schema already defines its own `:semantic_non_null`,
+that definition is used instead of the built-in one.
 
 Absinthe does not change how these fields resolve, and it does not check that a
 resolver only returns `null` alongside an error. Introspection does not include

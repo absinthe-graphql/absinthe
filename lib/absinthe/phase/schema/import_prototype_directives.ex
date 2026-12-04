@@ -27,8 +27,8 @@ defmodule Absinthe.Phase.Schema.ImportPrototypeDirectives do
     {:ok, blueprint}
   end
 
-  defp exposed?(%{identifier: :semantic_non_null}, blueprint),
-    do: Blueprint.Schema.applies_directive?(blueprint, :semantic_non_null)
+  defp exposed?(%{definition: Absinthe.Type.BuiltIns.SemanticNonNull}, blueprint),
+    do: Absinthe.Type.BuiltIns.SemanticNonNull.exposed_by?(blueprint)
 
   defp exposed?(_directive, _blueprint), do: true
 end

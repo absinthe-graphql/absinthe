@@ -57,20 +57,6 @@ defmodule Absinthe.Blueprint.Schema do
     end)
   end
 
-  @doc """
-  Whether a directive is applied anywhere in a schema.
-  """
-  @spec applies_directive?(Blueprint.t(), atom) :: boolean
-  def applies_directive?(blueprint, identifier) do
-    {_, applied?} =
-      Blueprint.prewalk(blueprint, false, fn
-        %Blueprint.Directive{schema_node: %{identifier: ^identifier}} = node, _ -> {node, true}
-        node, applied? -> {node, applied?}
-      end)
-
-    applied?
-  end
-
   def functions(module) do
     if function_exported?(module, :functions, 0) do
       module.functions()
