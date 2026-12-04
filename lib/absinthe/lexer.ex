@@ -154,10 +154,11 @@ defmodule Absinthe.Lexer do
   float_value =
     choice([
       integer_part |> concat(fractional_part) |> concat(exponent_part),
-      integer_part |> post_traverse({:fill_mantissa, []}) |> concat(exponent_part),
+      integer_part |> concat(exponent_part),
       integer_part |> concat(fractional_part)
     ])
     |> post_traverse({:labeled_token, [:float_value]})
+    |> map({:fill_mantissa, []})
 
   hex_digit = ascii_char([?0..?9, ?A..?F, ?a..?f])
 
@@ -402,7 +403,16 @@ defmodule Absinthe.Lexer do
     )
   )
 
-  defp fill_mantissa(rest, raw, context, _, _), do: {rest, ~c"0." ++ raw, context}
+  # Erlang's float parser needs a fractional part, so `1e5` becomes `1.0e5`. This
+  # runs after labeled_token/6, which locates the token from its source text.
+  defp fill_mantissa({:float_value, location, value} = token) do
+    if ?. in value do
+      token
+    else
+      {integer_part, exponent_part} = Enum.split_while(value, &(&1 not in ~c"eE"))
+      {:float_value, location, integer_part ++ ~c".0" ++ exponent_part}
+    end
+  end
 
   defp unescape_unicode(rest, content, context, _loc, _) do
     code = content |> Enum.reverse()
