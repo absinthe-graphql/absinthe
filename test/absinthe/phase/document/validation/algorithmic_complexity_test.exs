@@ -102,6 +102,18 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
     )
   end
 
+  test "a fragment using a variable many times, among many operations" do
+    assert_linear(
+      fn n ->
+        ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { name } }")
+        fields = Enum.map_join(1..n, " ", &"f#{&1}: name(surname: $x)")
+        "query Q0($x: Boolean) { dog { ...F } } #{ops} fragment F on Dog { #{fields} }"
+      end,
+      [Phase.Document.Validation.NoUndefinedVariables],
+      "a fragment with n variable uses, among n operations"
+    )
+  end
+
   test "many operations spreading one large fragment" do
     assert_linear(
       fn n ->
@@ -111,6 +123,7 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
       end,
       [
         Phase.Document.Uses,
+        Phase.Document.Validation.NoUndefinedVariables,
         Phase.Document.Arguments.VariableTypesMatch
       ],
       "n operations spreading an n-field fragment"
