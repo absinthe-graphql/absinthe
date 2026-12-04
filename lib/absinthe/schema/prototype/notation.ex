@@ -10,6 +10,7 @@ defmodule Absinthe.Schema.Prototype.Notation do
       use Absinthe.Schema
       @schema_provider Absinthe.Schema.Compiled
       @pipeline_modifier __MODULE__
+      @pipeline_modifier Absinthe.Phase.Schema.ImportSemanticNonNull
 
       directive :deprecated do
         description "Marks an element of a GraphQL schema as no longer supported."
@@ -66,10 +67,7 @@ defmodule Absinthe.Schema.Prototype.Notation do
         pipeline
         |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.Validation.QueryTypeMustBeObject)
         |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.ImportPrototypeDirectives)
-        |> Absinthe.Pipeline.replace(
-          Absinthe.Phase.Schema.DirectiveImports,
-          Absinthe.Phase.Schema.ImportSemanticNonNull
-        )
+        |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.DirectiveImports)
         |> Absinthe.Pipeline.replace(
           Absinthe.Phase.Schema.TypeExtensionImports,
           {Absinthe.Phase.Schema.TypeExtensionImports, []}

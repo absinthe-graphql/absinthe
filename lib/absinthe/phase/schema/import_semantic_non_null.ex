@@ -6,6 +6,10 @@ defmodule Absinthe.Phase.Schema.ImportSemanticNonNull do
   use Absinthe.Phase
   alias Absinthe.Blueprint
 
+  def pipeline(pipeline) do
+    Absinthe.Pipeline.insert_before(pipeline, Absinthe.Phase.Schema.TypeImports, __MODULE__)
+  end
+
   def run(blueprint, _opts) do
     {:ok, Blueprint.prewalk(blueprint, &handle_node/1)}
   end

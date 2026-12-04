@@ -69,6 +69,29 @@ defmodule Absinthe.Schema.SemanticNonNullTest do
     end
   end
 
+  defmodule PrototypeOverridingPipeline do
+    use Absinthe.Schema.Prototype
+
+    def pipeline(pipeline) do
+      pipeline
+      |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.Validation.QueryTypeMustBeObject)
+      |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.ImportPrototypeDirectives)
+      |> Absinthe.Pipeline.without(Absinthe.Phase.Schema.DirectiveImports)
+    end
+  end
+
+  defmodule PrototypeOverridingPipelineSchema do
+    use Absinthe.Schema
+
+    @prototype_schema PrototypeOverridingPipeline
+
+    query do
+      field :email, :string do
+        directive :semantic_non_null
+      end
+    end
+  end
+
   defmodule SchemaDeclaringDirective do
     use Absinthe.Schema
 
@@ -148,6 +171,19 @@ defmodule Absinthe.Schema.SemanticNonNullTest do
 
   test "a schema with a custom prototype can apply the directive" do
     assert Absinthe.Schema.to_sdl(CustomPrototypeSchema) == """
+           schema {
+             query: RootQueryType
+           }
+
+           #{@definition}
+           type RootQueryType {
+             email: String @semanticNonNull
+           }
+           """
+  end
+
+  test "a prototype that overrides pipeline/1 without calling super still provides the directive" do
+    assert Absinthe.Schema.to_sdl(PrototypeOverridingPipelineSchema) == """
            schema {
              query: RootQueryType
            }
