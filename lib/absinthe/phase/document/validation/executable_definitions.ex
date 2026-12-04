@@ -38,6 +38,9 @@ defmodule Absinthe.Phase.Document.Validation.ExecutableDefinitions do
     end
   end
 
+  defp label(%Language.TypeExtensionDefinition{definition: %Language.SchemaDeclaration{}}),
+    do: "A schema extension"
+
   defp label(node) do
     case node do
       %Language.DirectiveDefinition{name: name} -> "Directive `@#{name}`"

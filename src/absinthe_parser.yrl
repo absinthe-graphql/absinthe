@@ -156,7 +156,7 @@ NameWithoutOn -> 'extend' : '$1'.
 NameWithoutOn -> 'directive' : '$1'.
 
 Name -> NameWithoutOn : '$1'.
-Name -> 'on' : extract_binary('$1').
+Name -> 'on' : '$1'.
 
 Value -> Variable : '$1'.
 Value -> int_value :     build_ast_node('IntValue',     #{'value' => extract_integer('$1')},             extract_location('$1')).
@@ -340,9 +340,9 @@ EnumValueDefinitionList -> EnumValueDefinition EnumValueDefinitionList : ['$1'|'
 EnumValueDefinitionList -> DescriptionDefinition EnumValueDefinition : [put_description('$2', '$1')].
 EnumValueDefinitionList -> DescriptionDefinition EnumValueDefinition EnumValueDefinitionList : [put_description('$2', '$1')|'$3'].
 
-DirectiveDefinitionLocations -> Name : [extract_binary('$1')].
-DirectiveDefinitionLocations -> Name '|' DirectiveDefinitionLocations : [extract_binary('$1')|'$3'].
-DirectiveDefinitionLocations -> '|' Name '|' DirectiveDefinitionLocations : [extract_binary('$2')|'$4'].
+DirectiveDefinitionLocations -> Name : ['$1'].
+DirectiveDefinitionLocations -> Name '|' DirectiveDefinitionLocations : ['$1'|'$3'].
+DirectiveDefinitionLocations -> '|' Name '|' DirectiveDefinitionLocations : ['$2'|'$4'].
 
 EnumValueDefinition -> EnumValue : build_ast_node('EnumValueDefinition', #{'value' => extract_binary('$1')}, extract_location('$1')).
 EnumValueDefinition -> EnumValue DirectivesConst : build_ast_node('EnumValueDefinition', #{'value' => extract_binary('$1'), 'directives' => '$2'}, extract_location('$1')).
@@ -529,8 +529,11 @@ extract_integer({_Token, _Loc, Value}) ->
 
 % Float
 
-extract_float({_Token, _Loc, Value}) ->
-  {Float, []} = string:to_float(Value), Float.
+extract_float({_Token, Loc, Value}) ->
+  case string:to_float(Value) of
+    {Float, []} -> Float;
+    {error, no_float} -> return_error(Loc, ["Float value is out of range"])
+  end.
 
 % Boolean
 
@@ -541,15 +544,15 @@ extract_boolean({_Token, _Loc, "false"}) ->
 
 % Directive Placement
 
-do_extract_directive_locations([], Converted) ->
-  Converted;
-do_extract_directive_locations([LocationBinary | Tail], Converted) ->
-  LocationAtom = to_directive_location_atom(LocationBinary),
-  do_extract_directive_locations(Tail, [LocationAtom | Converted]).
-
+% A known location becomes its atom, and any other name is a located parse error.
 to_directive_location_atom(Name) ->
-  erlang:binary_to_existing_atom(string:lowercase(Name), utf8).
+  Binary = extract_binary(Name),
+  Lowercase = string:lowercase(Binary),
+  Known = 'Elixir.Absinthe.Introspection.DirectiveLocation':values(),
+  case [Location || Location <- Known, atom_to_binary(Location, utf8) =:= Lowercase] of
+    [Location] -> Location;
+    [] -> return_error(element(2, Name), ["Unknown directive location \"" ++ binary_to_list(Binary) ++ "\""])
+  end.
 
 extract_directive_locations(Locations) ->
-  Result = do_extract_directive_locations(Locations, []),
-  lists:sort(Result).
+  lists:sort([to_directive_location_atom(Location) || Location <- Locations]).
