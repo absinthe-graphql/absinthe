@@ -133,6 +133,22 @@ defmodule Absinthe.LexerTest do
     assert {:error, {:invalid_unicode_escape, {1, 13}}} == Absinthe.Lexer.tokenize(@query)
   end
 
+  test "a float with no fractional part is located at its source text" do
+    # The token's value gains a `.0`, but its column, and the next token's, come
+    # from the source text.
+    assert {:ok,
+            [_, _, _, _, {:":", {1, 6}}, {:float_value, {1, 7}, ~c"1.0e5"}, {:")", {1, 10}}, _]} =
+             Absinthe.Lexer.tokenize("{ a(f:1e5) }")
+
+    assert {:ok, [{:float_value, {1, 1}, ~c"1.0e5"}]} = Absinthe.Lexer.tokenize("1e5")
+
+    assert {:ok, [_, _, _, _, _, {:float_value, {1, 8}, ~c"-2.0E-3"}, {:")", {1, 13}}, _]} =
+             Absinthe.Lexer.tokenize("{ a(f: -2E-3) }")
+
+    assert {:ok, [_, _, _, _, _, {:float_value, {1, 8}, ~c"1.5e2"}, {:")", {1, 13}}, _]} =
+             Absinthe.Lexer.tokenize("{ a(f: 1.5e2) }")
+  end
+
   @tag timeout: 3_000
   test "long query doesn't take too long" do
     # This tests the performance of long queries. Before optimization work, this

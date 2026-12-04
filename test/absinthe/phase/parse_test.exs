@@ -11,6 +11,24 @@ defmodule Absinthe.Phase.ParseTest do
     assert {:error, _} = run("{ user(id: 2 { name } }")
   end
 
+  test "parses a float with no fractional part right after another token" do
+    assert {:ok, res} = run("{ a(f:1e5) }")
+
+    path = [
+      Access.key!(:definitions),
+      Access.at(0),
+      Access.key!(:selection_set),
+      Access.key!(:selections),
+      Access.at(0),
+      Access.key!(:arguments),
+      Access.at(0),
+      Access.key!(:value)
+    ]
+
+    assert %Absinthe.Language.FloatValue{value: 100_000.0, loc: %{line: 1, column: 7}} =
+             get_in(res, path)
+  end
+
   @graphql """
   query {
     item(this-won't-lex)
