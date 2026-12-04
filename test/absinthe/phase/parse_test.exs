@@ -346,6 +346,37 @@ defmodule Absinthe.Phase.ParseTest do
     assert "😀 😀" == get_in(res, path)
   end
 
+  test "returns a located error for an unknown directive location" do
+    assert {:error, bp} =
+             Absinthe.Phase.Parse.run("directive @d on FIELD | NOT_A_LOCATION",
+               jump_phases: false
+             )
+
+    assert [
+             %Absinthe.Phase.Error{
+               locations: [%{line: 1, column: 25}],
+               message: ~s(Unknown directive location "NOT_A_LOCATION"),
+               phase: Absinthe.Phase.Parse
+             }
+           ] = bp.execution.validation_errors
+
+    for name <- ["on", "ELIXIR"] do
+      assert {:error, bp} =
+               Absinthe.Phase.Parse.run("directive @d on #{name}", jump_phases: false)
+
+      assert [%{message: message}] = bp.execution.validation_errors
+      assert message == ~s(Unknown directive location "#{name}")
+    end
+
+    assert {:error, bp} =
+             Absinthe.Phase.Parse.run("directive @d on\n  | FIELD\n  | BOGUS", jump_phases: false)
+
+    assert [%{locations: [%{line: 3, column: 5}]}] = bp.execution.validation_errors
+
+    assert {:ok, %{definitions: [%{locations: [:field, :query]}]}} =
+             run("directive @d on | QUERY | FIELD")
+  end
+
   def run(input) do
     with {:ok, %{input: input}} <- Absinthe.Phase.Parse.run(input) do
       {:ok, input}
