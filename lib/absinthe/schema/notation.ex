@@ -2011,34 +2011,12 @@ defmodule Absinthe.Schema.Notation do
     |> Absinthe.Utils.camelize()
   end
 
-  defp do_import_types({{:., _, [{:__MODULE__, _, _}, :{}]}, _, modules_ast_list}, env, opts) do
-    for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([env.module | leaf])
-
-      do_import_types(type_module, env, opts)
-    end
-  end
-
-  defp do_import_types(
-         {{:., _, [{:__aliases__, _, [{:__MODULE__, _, _} | tail]}, :{}]}, _, modules_ast_list},
-         env,
-         opts
-       ) do
-    root_module = Module.concat([env.module | tail])
+  defp do_import_types({{:., _, [{_, meta, _} = root, :{}]}, _, modules_ast_list}, env, opts) do
+    root_module = Macro.expand(root, env)
 
     for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([root_module | leaf])
-
-      do_import_types(type_module, env, opts)
-    end
-  end
-
-  defp do_import_types({{:., _, [{:__aliases__, _, root}, :{}]}, _, modules_ast_list}, env, opts) do
-    root_module = Module.concat(root)
-    root_module_with_alias = Keyword.get(env.aliases, root_module, root_module)
-
-    for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([root_module_with_alias | leaf])
+      type_module =
+        Macro.expand({:__aliases__, Keyword.delete(meta, :alias), [root_module | leaf]}, env)
 
       do_import_types(type_module, env, opts)
     end
@@ -2052,38 +2030,12 @@ defmodule Absinthe.Schema.Notation do
     []
   end
 
-  defp do_import_directives({{:., _, [{:__MODULE__, _, _}, :{}]}, _, modules_ast_list}, env, opts) do
-    for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([env.module | leaf])
-
-      do_import_directives(type_module, env, opts)
-    end
-  end
-
-  defp do_import_directives(
-         {{:., _, [{:__aliases__, _, [{:__MODULE__, _, _} | tail]}, :{}]}, _, modules_ast_list},
-         env,
-         opts
-       ) do
-    root_module = Module.concat([env.module | tail])
+  defp do_import_directives({{:., _, [{_, meta, _} = root, :{}]}, _, modules_ast_list}, env, opts) do
+    root_module = Macro.expand(root, env)
 
     for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([root_module | leaf])
-
-      do_import_directives(type_module, env, opts)
-    end
-  end
-
-  defp do_import_directives(
-         {{:., _, [{:__aliases__, _, root}, :{}]}, _, modules_ast_list},
-         env,
-         opts
-       ) do
-    root_module = Module.concat(root)
-    root_module_with_alias = Keyword.get(env.aliases, root_module, root_module)
-
-    for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([root_module_with_alias | leaf])
+      type_module =
+        Macro.expand({:__aliases__, Keyword.delete(meta, :alias), [root_module | leaf]}, env)
 
       do_import_directives(type_module, env, opts)
     end
@@ -2098,41 +2050,15 @@ defmodule Absinthe.Schema.Notation do
   end
 
   defp do_import_type_extensions(
-         {{:., _, [{:__MODULE__, _, _}, :{}]}, _, modules_ast_list},
+         {{:., _, [{_, meta, _} = root, :{}]}, _, modules_ast_list},
          env,
          opts
        ) do
-    for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([env.module | leaf])
-
-      do_import_type_extensions(type_module, env, opts)
-    end
-  end
-
-  defp do_import_type_extensions(
-         {{:., _, [{:__aliases__, _, [{:__MODULE__, _, _} | tail]}, :{}]}, _, modules_ast_list},
-         env,
-         opts
-       ) do
-    root_module = Module.concat([env.module | tail])
+    root_module = Macro.expand(root, env)
 
     for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([root_module | leaf])
-
-      do_import_type_extensions(type_module, env, opts)
-    end
-  end
-
-  defp do_import_type_extensions(
-         {{:., _, [{:__aliases__, _, root}, :{}]}, _, modules_ast_list},
-         env,
-         opts
-       ) do
-    root_module = Module.concat(root)
-    root_module_with_alias = Keyword.get(env.aliases, root_module, root_module)
-
-    for {_, _, leaf} <- modules_ast_list do
-      type_module = Module.concat([root_module_with_alias | leaf])
+      type_module =
+        Macro.expand({:__aliases__, Keyword.delete(meta, :alias), [root_module | leaf]}, env)
 
       do_import_type_extensions(type_module, env, opts)
     end
