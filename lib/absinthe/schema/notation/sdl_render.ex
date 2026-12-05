@@ -41,6 +41,7 @@ defmodule Absinthe.Schema.Notation.SDL.Render do
     directive_definitions =
       directive_definitions
       |> Enum.reject(&(&1.module in @skip_modules))
+      |> Enum.concat(semantic_non_null_definition(bp))
 
     types_to_render =
       type_definitions
@@ -419,6 +420,14 @@ defmodule Absinthe.Schema.Notation.SDL.Render do
 
   defp repeatable(true), do: " repeatable"
   defp repeatable(_), do: empty()
+
+  defp semantic_non_null_definition(bp) do
+    if Absinthe.Type.BuiltIns.SemanticNonNull.exposed_by?(bp) do
+      [Absinthe.Type.BuiltIns.SemanticNonNull.definition()]
+    else
+      []
+    end
+  end
 
   # Render Helpers
 

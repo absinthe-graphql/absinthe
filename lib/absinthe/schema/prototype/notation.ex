@@ -10,6 +10,7 @@ defmodule Absinthe.Schema.Prototype.Notation do
       use Absinthe.Schema
       @schema_provider Absinthe.Schema.Compiled
       @pipeline_modifier __MODULE__
+      @pipeline_modifier Absinthe.Phase.Schema.ImportSemanticNonNull
 
       directive :deprecated do
         description "Marks an element of a GraphQL schema as no longer supported."

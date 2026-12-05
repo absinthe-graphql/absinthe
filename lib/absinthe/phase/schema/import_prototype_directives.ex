@@ -13,7 +13,10 @@ defmodule Absinthe.Phase.Schema.ImportPrototypeDirectives do
 
   @spec run(Blueprint.t(), Keyword.t()) :: {:ok, Blueprint.t()}
   def run(blueprint, _options \\ []) do
-    prototype_directives = Absinthe.Schema.directives(blueprint.prototype_schema)
+    prototype_directives =
+      blueprint.prototype_schema
+      |> Absinthe.Schema.directives()
+      |> Enum.filter(&exposed?(&1, blueprint))
 
     %{schema_definitions: [schema]} = blueprint
 
@@ -23,4 +26,9 @@ defmodule Absinthe.Phase.Schema.ImportPrototypeDirectives do
 
     {:ok, blueprint}
   end
+
+  defp exposed?(%{definition: Absinthe.Type.BuiltIns.SemanticNonNull}, blueprint),
+    do: Absinthe.Type.BuiltIns.SemanticNonNull.exposed_by?(blueprint)
+
+  defp exposed?(_directive, _blueprint), do: true
 end
