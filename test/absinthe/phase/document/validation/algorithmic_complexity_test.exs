@@ -17,13 +17,15 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   # A phase whose quadratic cost lay there is timed instead (`measure: :time`):
   # the ratio of two timings on the same machine still doesn't depend on its
   # speed, but it does vary with what else is running, so a timed phase is run
-  # on n and 4n, where linear (4x) and quadratic (16x) are further apart.
-  use Absinthe.Case, async: true
+  # on n and 4n, where linear (4x) and quadratic (16x) are further apart. The
+  # module is not async so that no other tests run while a phase is timed.
+  use Absinthe.Case, async: false
 
   alias Absinthe.{Phase, Pipeline}
 
   @n 1_000
   @max_ratio 3
+  @max_idle_wait_ms 5_000
 
   defp assert_linear(build_document, phases, description, opts \\ []) do
     n = Keyword.get(opts, :n, @n)
@@ -35,7 +37,8 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
 
     quadratic =
       for phase <- phases,
-          ratio = cost(measure, pipeline, phase, large) / cost(measure, pipeline, phase, small),
+          {small_cost, large_cost} = costs(measure, pipeline, phase, small, large),
+          ratio = large_cost / small_cost,
           ratio >= max_ratio,
           do: "#{inspect(phase)} did #{Float.round(ratio, 1)}x the work"
 
@@ -51,29 +54,71 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   defp scale(:reductions), do: {2, @max_ratio}
   defp scale(:time), do: {4, 8}
 
-  defp cost(measure, pipeline, phase, document) do
-    {:ok, blueprint, _} = Pipeline.run(document, Pipeline.before(pipeline, phase))
+  defp costs(measure, pipeline, phase, small, large) do
+    [small, large] =
+      for document <- [small, large] do
+        {:ok, blueprint, _} = Pipeline.run(document, Pipeline.before(pipeline, phase))
+        blueprint
+      end
+
     # Run the phase with the options the pipeline gives it, which some phases need.
     {_, options} = Enum.find(List.flatten(pipeline), {phase, []}, &match?({^phase, _}, &1))
 
     # Garbage collection is charged as reductions too, and how much of it a run
     # triggers varies, so keep the cheapest of a few runs. A timing also varies
-    # with what else is running, so it gets more of them.
-    runs = if measure == :time, do: 5, else: 3
-    Enum.min(for _ <- 1..runs, do: run_cost(measure, fn -> phase.run(blueprint, options) end))
+    # with what else the machine is doing, so it gets many more of them, taking
+    # turns between the two documents so that a slow spell slows both.
+    runs = if measure == :time, do: 15, else: 3
+    deadline = System.monotonic_time(:millisecond) + @max_idle_wait_ms
+
+    {small_costs, large_costs} =
+      Enum.unzip(
+        for _ <- 1..runs do
+          {run_cost(measure, phase, small, options, deadline),
+           run_cost(measure, phase, large, options, deadline)}
+        end
+      )
+
+    {Enum.min(small_costs), Enum.min(large_costs)}
   end
 
-  defp run_cost(:reductions, fun) do
+  defp run_cost(:reductions, phase, blueprint, options, _deadline) do
     {:reductions, before} = Process.info(self(), :reductions)
-    fun.()
+    phase.run(blueprint, options)
     {:reductions, after_run} = Process.info(self(), :reductions)
     after_run - before
   end
 
-  defp run_cost(:time, fun) do
-    :erlang.garbage_collect()
-    {elapsed_us, _} = :timer.tc(fun)
-    elapsed_us
+  # Each garbage collection scans the whole stack, which a deeply nested document
+  # makes deep, so on some OTP versions the time spent collecting grows faster
+  # than the document. Time the phase in a process whose heaps are large enough
+  # that it never collects, so only the phase's own work is timed. The blueprint's
+  # names are sub-binaries of the document, which count towards the binary heap.
+  defp run_cost(:time, phase, blueprint, options, deadline) do
+    await_idle(deadline)
+    heap = 4 * :erts_debug.flat_size(blueprint)
+
+    {pid, ref} =
+      :erlang.spawn_opt(
+        fn -> exit({:elapsed, elem(:timer.tc(phase, :run, [blueprint, options]), 0)}) end,
+        [:monitor, min_heap_size: heap, min_bin_vheap_size: heap]
+      )
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, {:elapsed, elapsed_us}} -> elapsed_us
+      {:DOWN, ^ref, :process, ^pid, reason} -> exit(reason)
+    end
+  end
+
+  # Tests that redefine modules leave old code for the VM to purge, and purging
+  # makes it check every process, the timing process and its large heap included.
+  # Wait until nothing but this process is running, up to the deadline.
+  defp await_idle(deadline) do
+    if :erlang.statistics(:total_active_tasks_all) > 1 and
+         System.monotonic_time(:millisecond) < deadline do
+      Process.sleep(1)
+      await_idle(deadline)
+    end
   end
 
   test "one operation with many variable definitions" do
