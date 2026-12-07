@@ -275,6 +275,7 @@ defmodule Absinthe.Blueprint.Schema do
   end
 
   defp build_types([:close | rest], [%Schema.DirectiveDefinition{} = dir, schema | stack], buff) do
+    dir = Map.update!(dir, :arguments, &Enum.reverse/1)
     build_types(rest, [push(schema, :directive_definitions, dir) | stack], buff)
   end
 
