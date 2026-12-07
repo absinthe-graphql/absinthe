@@ -441,6 +441,56 @@ defmodule Absinthe.Schema.SdlRenderTest do
              Absinthe.Schema.to_sdl(PrototypeDirectivesSchema)
   end
 
+  defmodule SchemaNamingLikePrototype do
+    use Absinthe.Schema
+    @prototype_schema PrototypeWithDirectives
+
+    directive :marker, name: "unused" do
+      on [:field_definition]
+    end
+
+    enum :rank, name: "Level" do
+      value :gold
+      value :silver
+    end
+
+    query do
+      field :rank, :rank do
+        directive :access
+      end
+    end
+  end
+
+  test "Render SDL with the schema's own definitions when prototype ones have the same name" do
+    assert Absinthe.Schema.to_sdl(SchemaNamingLikePrototype) ==
+             """
+             schema {
+               query: RootQueryType
+             }
+
+             directive @unused on FIELD_DEFINITION
+
+             directive @access(scope: Scope) on FIELD_DEFINITION
+
+             directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+
+             enum Level {
+               GOLD
+               SILVER
+             }
+
+             type RootQueryType {
+               rank: Level @access
+             }
+
+             "Who can see the field"
+             input Scope {
+               level: Level
+               team: String
+             }
+             """
+  end
+
   defmodule SchemaDeclaringPrototypeDirective do
     use Absinthe.Schema
     @prototype_schema PrototypeWithDirectives

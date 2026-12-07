@@ -693,22 +693,21 @@ defmodule Absinthe.Schema do
       Absinthe.Schema.Prototype
       |> directives()
       |> Enum.concat(schema.directive_definitions)
-      |> MapSet.new(& &1.identifier)
+      |> MapSet.new(& &1.name)
 
-    rendered =
-      for type <- schema.type_definitions,
-          referenced?(type),
-          into: MapSet.new(),
-          do: type.identifier
+    rendered = Enum.filter(schema.type_definitions, &referenced?/1)
+    rendered_names = MapSet.new(rendered, & &1.name)
+    rendered_identifiers = MapSet.new(rendered, & &1.identifier)
 
     prototype_directives =
-      Enum.reject(definitions.directive_definitions, &(&1.identifier in declared))
+      Enum.reject(definitions.directive_definitions, &(&1.name in declared))
 
     prototype_types =
-      Enum.filter(
-        definitions.type_definitions,
-        &(referenced?(&1) and &1.identifier not in rendered)
-      )
+      for type <- definitions.type_definitions,
+          referenced?(type),
+          type.identifier not in rendered_identifiers do
+        if type.name in rendered_names, do: lookup_only(type), else: type
+      end
 
     added = MapSet.new(prototype_types, & &1.identifier)
 
@@ -723,6 +722,9 @@ defmodule Absinthe.Schema do
   end
 
   defp referenced?(type), do: type.__private__[:__absinthe_referenced__] == true
+
+  defp lookup_only(type),
+    do: %{type | __private__: Keyword.delete(type.__private__, :__absinthe_referenced__)}
 
   defp sdl_pipeline(schema, opts) do
     schema
