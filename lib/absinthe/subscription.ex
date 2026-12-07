@@ -117,9 +117,25 @@ defmodule Absinthe.Subscription do
   end
 
   def publish(pubsub, mutation_result, subscribed_fields) do
+    subscribed_fields = resolve_topics(subscribed_fields, mutation_result)
     _ = publish_remote(pubsub, mutation_result, subscribed_fields)
     _ = Subscription.Local.publish_mutation(pubsub, mutation_result, subscribed_fields)
     :ok
+  end
+
+  # Topic functions are called here, on the node where the mutation happened, so
+  # that no anonymous function is sent to other nodes: a node running a different
+  # version of the schema module cannot call it.
+  defp resolve_topics(subscribed_fields, mutation_result) do
+    for {field, key_strategy} <- subscribed_fields do
+      case key_strategy do
+        [topic: topic_fun] when is_function(topic_fun, 1) ->
+          {field, topic_fun.(mutation_result)}
+
+        _ ->
+          {field, key_strategy}
+      end
+    end
   end
 
   defp get_subscription_fields(resolution_info) do
