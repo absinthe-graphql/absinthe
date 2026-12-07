@@ -124,7 +124,8 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
       [
         Phase.Document.Uses,
         Phase.Document.Validation.NoUndefinedVariables,
-        Phase.Document.Arguments.VariableTypesMatch
+        Phase.Document.Arguments.VariableTypesMatch,
+        Phase.Document.Validation.OverlappingFieldsCanBeMerged
       ],
       "n operations spreading an n-field fragment"
     )
@@ -143,9 +144,79 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
         Phase.Document.Validation.UniqueFragmentNames,
         Phase.Document.Validation.NoUnusedFragments,
         Phase.Document.Arguments.VariableTypesMatch,
-        Phase.Document.Validation.FieldsOnCorrectType
+        Phase.Document.Validation.FieldsOnCorrectType,
+        Phase.Document.Validation.OverlappingFieldsCanBeMerged
       ],
       "n distinct fragments"
+    )
+  end
+
+  test "many fields under the same response key" do
+    assert_linear(
+      fn n -> "{ #{String.duplicate("dog { name } ", n)} }" end,
+      [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
+      "n fields with the same response key"
+    )
+  end
+
+  test "many operations selecting a field a fragment selects many times" do
+    assert_linear(
+      fn n ->
+        ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { name ...F } }")
+        "#{ops} fragment F on Dog { #{String.duplicate("name ", n)} }"
+      end,
+      [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
+      "n operations sharing a response key with an n-field fragment"
+    )
+  end
+
+  test "many operations merging a field with a large field of a fragment" do
+    assert_linear(
+      fn n ->
+        ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { name } ...F }")
+        fields = Enum.map_join(1..n, " ", &"f#{&1}: name")
+        "#{ops} fragment F on RootQueryType { dog { #{fields} } }"
+      end,
+      [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
+      "n operations merging a field with an n-field fragment field"
+    )
+  end
+
+  test "many operations merging a field with the fields of two large fragments" do
+    assert_linear(
+      fn n ->
+        ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { name } ...F ...G }")
+        f = Enum.map_join(1..n, " ", &"f#{&1}: name")
+        g = Enum.map_join(1..n, " ", &"g#{&1}: name")
+
+        "#{ops} fragment F on RootQueryType { dog { #{f} } } fragment G on RootQueryType { dog { #{g} } }"
+      end,
+      [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
+      "n operations merging a field with two n-field fragment fields"
+    )
+  end
+
+  test "many operations merging fields that spread different large fragments" do
+    assert_linear(
+      fn n ->
+        ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { ...F } dog { name ...G } }")
+        f = Enum.map_join(1..n, " ", &"f#{&1}: name")
+        g = Enum.map_join(1..n, " ", &"g#{&1}: name")
+        "#{ops} fragment F on Dog { #{f} } fragment G on Dog { #{g} }"
+      end,
+      [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
+      "n operations merging two fields spreading different n-field fragments"
+    )
+  end
+
+  test "many operations merging a field a fragment selects many times" do
+    assert_linear(
+      fn n ->
+        ops = Enum.map_join(1..n, " ", &"query Q#{&1} { dog { name } ...F }")
+        "#{ops} fragment F on RootQueryType { #{String.duplicate("dog { name } ", n)} }"
+      end,
+      [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
+      "n operations merging a field an n-times repeated fragment field"
     )
   end
 end
