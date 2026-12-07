@@ -285,6 +285,8 @@ defmodule Absinthe.Schema.SdlRenderTest do
 
              directive @foo(baz: String) on FIELD
 
+             directive @additionalInfo(input: Info) on FIELD_DEFINITION
+
              \"Escaped\\t\\\"descrição/description\\\"\"
              type RootQueryType {
                echo(
@@ -322,7 +324,253 @@ defmodule Absinthe.Schema.SdlRenderTest do
              }
 
              union SearchResult = Order | Category
+
+             input Info {
+               enabled: Boolean
+             }
              """
+  end
+
+  defmodule PrototypeTypes do
+    use Absinthe.Schema.Notation
+
+    enum :level do
+      value :low
+      value :high
+    end
+  end
+
+  defmodule PrototypeWithDirectives do
+    use Absinthe.Schema.Prototype
+
+    import_types PrototypeTypes
+
+    input_object :scope do
+      field :level, :level
+    end
+
+    extend input_object(:scope) do
+      field :team, :string
+    end
+
+    directive :semantic_non_null do
+      arg :levels, list_of(:integer), default_value: [0]
+      on [:field_definition]
+    end
+
+    directive :access do
+      arg :scope, :scope
+      on [:field_definition]
+    end
+
+    directive :unused do
+      on [:object]
+    end
+
+    def hydrate(%Absinthe.Blueprint.Schema.InputObjectTypeDefinition{identifier: :scope}, _),
+      do: {:description, "Who can see the field"}
+
+    def hydrate(_node, _ancestors), do: []
+  end
+
+  defmodule PrototypeDirectivesSchema do
+    use Absinthe.Schema
+    @prototype_schema PrototypeWithDirectives
+
+    query do
+      field :order, :string do
+        directive :semantic_non_null
+      end
+
+      field :report, :string do
+        directive :access
+      end
+    end
+  end
+
+  test "Render SDL with the prototype's directives and the types their arguments use" do
+    assert Absinthe.Schema.to_sdl(PrototypeDirectivesSchema) ==
+             """
+             schema {
+               query: RootQueryType
+             }
+
+             directive @unused on OBJECT
+
+             directive @access(scope: Scope) on FIELD_DEFINITION
+
+             directive @semanticNonNull(levels: [Int] = [0]) on FIELD_DEFINITION
+
+             type RootQueryType {
+               order: String @semanticNonNull
+               report: String @access
+             }
+
+             "Who can see the field"
+             input Scope {
+               level: Level
+               team: String
+             }
+
+             enum Level {
+               LOW
+               HIGH
+             }
+             """
+  end
+
+  defmodule SchemaDefiningPrototypeType do
+    use Absinthe.Schema
+    @prototype_schema PrototypeWithDirectives
+
+    import_types PrototypeTypes
+
+    query do
+      field :order, :string do
+        directive :semantic_non_null
+      end
+
+      field :report, :string do
+        directive :access
+      end
+    end
+  end
+
+  test "Render SDL with a prototype's type the schema also defines but does not use" do
+    assert Absinthe.Schema.to_sdl(SchemaDefiningPrototypeType) ==
+             Absinthe.Schema.to_sdl(PrototypeDirectivesSchema)
+  end
+
+  defmodule SchemaDeclaringPrototypeDirective do
+    use Absinthe.Schema
+    @prototype_schema PrototypeWithDirectives
+
+    directive :semantic_non_null do
+      arg :levels, list_of(:integer)
+      on [:field_definition]
+    end
+
+    query do
+      field :order, :string do
+        directive :semantic_non_null
+      end
+    end
+  end
+
+  test "Render SDL with the schema's own version of a directive its prototype also defines" do
+    assert Absinthe.Schema.to_sdl(SchemaDeclaringPrototypeDirective) ==
+             """
+             schema {
+               query: RootQueryType
+             }
+
+             directive @semanticNonNull(levels: [Int]) on FIELD_DEFINITION
+
+             directive @unused on OBJECT
+
+             directive @access(scope: Scope) on FIELD_DEFINITION
+
+             type RootQueryType {
+               order: String @semanticNonNull
+             }
+
+             "Who can see the field"
+             input Scope {
+               level: Level
+               team: String
+             }
+
+             enum Level {
+               LOW
+               HIGH
+             }
+             """
+  end
+
+  defmodule SdlPrototype do
+    use Absinthe.Schema.Prototype
+
+    import_sdl """
+    directive @access(scope: Scope) on FIELD_DEFINITION
+
+    input Scope {
+      level: Level
+    }
+
+    enum Level {
+      LOW
+      HIGH
+    }
+    """
+  end
+
+  defmodule SdlPrototypeSchema do
+    use Absinthe.Schema
+    @prototype_schema SdlPrototype
+
+    query do
+      field :report, :string do
+        directive :access
+      end
+    end
+  end
+
+  test "Render SDL with the directives of a prototype defined with SDL" do
+    assert Absinthe.Schema.to_sdl(SdlPrototypeSchema) ==
+             """
+             schema {
+               query: RootQueryType
+             }
+
+             directive @access(scope: Scope) on FIELD_DEFINITION
+
+             type RootQueryType {
+               report: String @access
+             }
+
+             input Scope {
+               level: Level
+             }
+
+             enum Level {
+               LOW
+               HIGH
+             }
+             """
+  end
+
+  test "Render a schema blueprint without its prototype's definitions, as absinthe_federation expects" do
+    pipeline =
+      PrototypeDirectivesSchema
+      |> Absinthe.Pipeline.for_schema(prototype_schema: PrototypeWithDirectives)
+      |> Absinthe.Pipeline.upto({Absinthe.Phase.Schema.Validation.Result, pass: :final})
+
+    {:ok, blueprint, _} =
+      Absinthe.Pipeline.run(PrototypeDirectivesSchema.__absinthe_blueprint__(), pipeline)
+
+    sdl = inspect(blueprint, pretty: true)
+
+    assert sdl =~ "report: String @access"
+    refute sdl =~ "directive @access"
+  end
+
+  defmodule DirectiveArgumentOrderSchema do
+    use Absinthe.Schema
+
+    directive :tagged do
+      arg :zulu, :string
+      arg :alpha, :integer
+      on [:field]
+    end
+
+    query do
+      field :order, :string
+    end
+  end
+
+  test "Render SDL with directive arguments in the order they are declared" do
+    assert Absinthe.Schema.to_sdl(DirectiveArgumentOrderSchema) =~
+             "directive @tagged(zulu: String, alpha: Int) on FIELD"
   end
 
   defmodule MacroDefaultValueTestSchema do

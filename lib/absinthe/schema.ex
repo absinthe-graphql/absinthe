@@ -654,6 +654,9 @@ defmodule Absinthe.Schema do
   Per the spec, only types that are actually referenced directly or transitively from
   the root query, subscription, or mutation objects are included.
 
+  The directives a custom prototype schema defines are included too, with the types
+  their arguments use, as introspection reports them.
+
   ## Example
 
       Absinthe.Schema.to_sdl(MyAppWeb.Schema)
@@ -663,17 +666,69 @@ defmodule Absinthe.Schema do
   """
   @spec to_sdl(schema :: t) :: String.t()
   def to_sdl(schema, opts \\ []) do
-    pipeline =
-      schema
-      |> Absinthe.Pipeline.for_schema(prototype_schema: schema.__absinthe_prototype_schema__())
-      |> Absinthe.Pipeline.upto({Absinthe.Phase.Schema.Validation.Result, pass: :final})
-      |> apply_modifiers(schema, opts)
-
     # we can be assertive here, since this same pipeline was already used to
     # successfully compile the schema.
-    {:ok, bp, _} = Absinthe.Pipeline.run(schema.__absinthe_blueprint__(), pipeline)
+    {:ok, bp, _} =
+      Absinthe.Pipeline.run(schema.__absinthe_blueprint__(), sdl_pipeline(schema, opts))
 
-    inspect(bp, pretty: true)
+    bp
+    |> put_prototype_definitions(opts)
+    |> inspect(pretty: true)
+  end
+
+  @doc false
+  def put_prototype_definitions(blueprint, opts \\ [])
+
+  def put_prototype_definitions(%{prototype_schema: Absinthe.Schema.Prototype} = blueprint, _opts) do
+    blueprint
+  end
+
+  def put_prototype_definitions(%{prototype_schema: prototype} = blueprint, opts) do
+    {:ok, %{schema_definitions: [definitions]}, _} =
+      Absinthe.Pipeline.run(prototype.__absinthe_blueprint__(), sdl_pipeline(prototype, opts))
+
+    %{schema_definitions: [schema]} = blueprint
+
+    declared =
+      Absinthe.Schema.Prototype
+      |> directives()
+      |> Enum.concat(schema.directive_definitions)
+      |> MapSet.new(& &1.identifier)
+
+    rendered =
+      for type <- schema.type_definitions,
+          referenced?(type),
+          into: MapSet.new(),
+          do: type.identifier
+
+    prototype_directives =
+      Enum.reject(definitions.directive_definitions, &(&1.identifier in declared))
+
+    prototype_types =
+      Enum.filter(
+        definitions.type_definitions,
+        &(referenced?(&1) and &1.identifier not in rendered)
+      )
+
+    added = MapSet.new(prototype_types, & &1.identifier)
+
+    schema = %{
+      schema
+      | directive_definitions: schema.directive_definitions ++ prototype_directives,
+        type_definitions:
+          Enum.reject(schema.type_definitions, &(&1.identifier in added)) ++ prototype_types
+    }
+
+    %{blueprint | schema_definitions: [schema]}
+  end
+
+  defp referenced?(type), do: type.__private__[:__absinthe_referenced__] == true
+
+  defp sdl_pipeline(schema, opts) do
+    schema
+    |> Absinthe.Pipeline.for_schema(prototype_schema: schema.__absinthe_prototype_schema__())
+    |> Absinthe.Pipeline.upto({Absinthe.Phase.Schema.Validation.Result, pass: :final})
+    |> apply_modifiers(schema, opts)
   end
 
   @doc """

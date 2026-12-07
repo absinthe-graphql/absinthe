@@ -88,7 +88,6 @@ defmodule Absinthe.Schema.TypeSystemDirectiveTest do
     union SearchResult @feature(name: ":union") = Dog | Post
     """
     import_sdl @sdl
-    def sdl, do: @sdl
 
     def hydrate(%{identifier: :animal}, _) do
       {:resolve_type, &__MODULE__.resolve_type/1}
@@ -180,10 +179,63 @@ defmodule Absinthe.Schema.TypeSystemDirectiveTest do
     end
   end
 
+  @sdl_schema_sdl """
+  schema @feature(name: ":schema") {
+    query: Query
+  }
+
+  directive @camelCaseMe on FIELD_DEFINITION
+
+  directive @feature(name: String!, number: Int, complex: Complex) repeatable on SCHEMA | SCALAR | OBJECT | FIELD_DEFINITION | ARGUMENT_DEFINITION | INTERFACE | UNION | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+  directive @external on FIELD_DEFINITION
+
+  interface Animal @feature(name: ":interface") {
+    legCount: Int! @feature(name: \"""
+      Multiline here?
+      Second line
+    \""")
+  }
+
+  input SearchFilter @feature(name: ":input_object") {
+    query: String = "default" @feature(name: ":input_field_definition")
+  }
+
+  type Post @feature(name: ":object", number: 3, complex: {str: "foo"}) {
+    name: String @deprecated(reason: "Bye") @external
+  }
+
+  scalar SweetScalar @feature(name: ":scalar")
+
+  type Query {
+    post: Post @feature(name: ":field_definition")
+    sweet: SweetScalar
+    pet: Dog
+    which: Category
+    search(filter: SearchFilter @feature(name: ":argument_definition")): SearchResult
+  }
+
+  type Dog implements Animal {
+    legCount: Int!
+    name: String!
+  }
+
+  enum Category @feature(name: ":enum") {
+    THIS
+    THAT @feature(name: ":enum_value")
+    THE_OTHER @deprecated(reason: "It's old")
+  }
+
+  union SearchResult @feature(name: ":union") = Dog | Post
+
+  input Complex {
+    str: String
+  }
+  """
+
   describe "with SDL schema" do
     test "Render SDL with Type System Directives applied" do
-      assert Absinthe.Schema.to_sdl(TypeSystemDirectivesSdlSchema) ==
-               TypeSystemDirectivesSdlSchema.sdl()
+      assert Absinthe.Schema.to_sdl(TypeSystemDirectivesSdlSchema) == @sdl_schema_sdl
     end
   end
 
@@ -191,6 +243,12 @@ defmodule Absinthe.Schema.TypeSystemDirectiveTest do
   schema @feature(name: \":schema\") {
     query: RootQueryType
   }
+
+  directive @camelCaseMe on FIELD_DEFINITION
+
+  directive @feature(name: String!, number: Int, complex: Complex) repeatable on SCHEMA | SCALAR | OBJECT | FIELD_DEFINITION | ARGUMENT_DEFINITION | INTERFACE | UNION | ENUM | ENUM_VALUE | INPUT_OBJECT | INPUT_FIELD_DEFINITION
+
+  directive @external on FIELD_DEFINITION
 
   type RootQueryType {
     post: Post @feature(name: \":field_definition\")
@@ -229,7 +287,12 @@ defmodule Absinthe.Schema.TypeSystemDirectiveTest do
   }
 
   union SearchResult @feature(name: \":union\") = Dog | Post
+
+  input Complex {
+    str: String
+  }
   """
+
   describe "with macro schema" do
     test "Render SDL with Type System Directives applied" do
       assert Absinthe.Schema.to_sdl(TypeSystemDirectivesMacroSchema) ==
