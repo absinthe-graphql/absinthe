@@ -88,7 +88,7 @@ defmodule Absinthe.Phase.Document.Validation.NoFragmentCyclesTest do
              end)
     end
 
-    test "should add errors to named fragments that form a cycle" do
+    test "should add one error to the first fragment of a cycle" do
       {:jump, blueprint, _} =
         """
         {
@@ -121,24 +121,46 @@ defmodule Absinthe.Phase.Document.Validation.NoFragmentCyclesTest do
         """
         |> run
 
-      quux_msg = @phase.error_message("quux", ~w(quux foo bar baz quux))
-      baz_msg = @phase.error_message("baz", ~w(baz quux foo bar baz))
+      foo_msg = @phase.error_message("foo", ~w(foo bar baz quux foo))
 
-      assert Enum.find(blueprint.fragments, fn
-               %{name: "baz", errors: [%{message: ^baz_msg}]} ->
-                 true
+      assert [{"foo", [%{message: ^foo_msg}]}, {"bar", []}, {"baz", []}, {"quux", []}] =
+               blueprint.fragments
+               |> Enum.sort_by(& &1.source_location.line)
+               |> Enum.map(&{&1.name, &1.errors})
+    end
 
-               _ ->
-                 false
-             end)
+    test "should add one error for each cycle" do
+      {:jump, blueprint, _} =
+        """
+        fragment a on Dog { ...b }
+        fragment b on Dog { ...a ...c }
+        fragment c on Dog { ...c ...d }
+        fragment d on Dog { name }
+        """
+        |> run
 
-      assert Enum.find(blueprint.fragments, fn
-               %{name: "quux", errors: [%{message: ^quux_msg}]} ->
-                 true
+      a_msg = @phase.error_message("a", ~w(a b a))
+      c_msg = @phase.error_message("c", ~w(c))
 
-               _ ->
-                 false
-             end)
+      assert [{"a", [%{message: ^a_msg}]}, {"b", []}, {"c", [%{message: ^c_msg}]}, {"d", []}] =
+               blueprint.fragments
+               |> Enum.sort_by(& &1.source_location.line)
+               |> Enum.map(&{&1.name, &1.errors})
+    end
+
+    test "should add one error for a fragment on a cycle that is defined twice" do
+      {:jump, blueprint, _} =
+        """
+        fragment a on Dog { ...b }
+        fragment b on Dog { ...a }
+        fragment a on Dog { name }
+        """
+        |> run
+
+      a_msg = @phase.error_message("a", ~w(a b a))
+
+      assert [{"a", [%{message: ^a_msg}]}, {"b", []}, {"a", []}] =
+               Enum.map(blueprint.fragments, &{&1.name, &1.errors})
     end
   end
 

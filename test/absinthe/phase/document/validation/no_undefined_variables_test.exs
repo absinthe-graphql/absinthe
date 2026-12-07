@@ -449,4 +449,14 @@ defmodule Absinthe.Phase.Document.Validation.NoUndefinedVariablesTest do
              "Expected #{expected} errors, found #{length(pairs)}"
     end
   end
+
+  describe "through the whole pipeline" do
+    test "reports an undefined variable inside a list value" do
+      assert {:ok, %{errors: [%{message: ~s(Variable "x" is not defined.)}]}} =
+               Absinthe.run(
+                 "{ complicatedArgs { stringListArgField(stringListArg: [$x]) } }",
+                 Absinthe.Fixtures.PetsSchema
+               )
+    end
+  end
 end

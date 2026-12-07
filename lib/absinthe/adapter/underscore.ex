@@ -12,13 +12,14 @@ defmodule Absinthe.Adapter.Underscore do
     nil
   end
 
-  def to_internal_name("__" <> camelized_name, role) do
-    "__" <> to_internal_name(camelized_name, role)
+  def to_internal_name("__" <> _ = camelized_name, role) do
+    {prefix, rest} = Absinthe.Utils.split_double_underscores(camelized_name)
+    prefix <> to_internal_name(rest, role)
   end
 
   def to_internal_name(camelized_name, _role) do
     camelized_name
-    |> Macro.underscore()
+    |> Absinthe.Utils.underscore()
   end
 
   def to_external_name(name, _role) do

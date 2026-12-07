@@ -76,12 +76,19 @@ defmodule Absinthe.Phase.Schema do
     set_children(node, schema, adapter)
   end
 
+  # The walk's first node is the parent and every later one is a child. Telling
+  # them apart by position, not by matching each child against `^parent`, keeps
+  # a child that equals its parent but for its own children (`{ a { a { a } } }`)
+  # from being compared all the way down at every level.
   defp set_children(parent, schema, adapter) do
-    Blueprint.prewalk(parent, fn
-      ^parent -> parent
-      %Absinthe.Blueprint.Input.Variable{} = child -> {:halt, child}
-      child -> {:halt, set_schema_node(child, parent, schema, adapter)}
-    end)
+    {node, :children} =
+      Blueprint.prewalk(parent, :parent, fn
+        node, :parent -> {node, :children}
+        %Absinthe.Blueprint.Input.Variable{} = child, :children -> {:halt, child, :children}
+        child, :children -> {:halt, set_schema_node(child, parent, schema, adapter), :children}
+      end)
+
+    node
   end
 
   # Do note, the `parent` arg is the parent blueprint node, not the parent's schema node.

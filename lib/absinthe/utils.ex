@@ -37,20 +37,97 @@ defmodule Absinthe.Utils do
   @spec camelize(binary, Keyword.t()) :: binary
   def camelize(word, opts \\ [])
 
-  def camelize("_" <> word, opts) do
-    "_" <> camelize(word, opts)
+  def camelize("_" <> _ = word, opts) do
+    rest = String.trim_leading(word, "_")
+    binary_part(word, 0, byte_size(word) - byte_size(rest)) <> camelize(rest, opts)
   end
 
   def camelize(word, opts) do
     case opts |> Enum.into(%{}) do
       %{lower: true} ->
-        {first, rest} = String.split_at(Macro.camelize(word), 1)
+        {first, rest} = String.split_at(macro_camelize(word), 1)
         String.downcase(first) <> rest
 
       _ ->
-        Macro.camelize(word)
+        macro_camelize(word)
     end
   end
+
+  # `Macro.underscore/1`, built by appending so it is linear in the length of the
+  # word. `Macro.underscore/1` prepends to the result of its own recursive call,
+  # which copies the rest of the result at every character, and the adapters run
+  # it on names that come from a document.
+  @doc false
+  @spec underscore(binary) :: binary
+  def underscore(<<h, t::binary>>), do: do_underscore(t, h, <<to_lower_char(h)>>)
+  def underscore(""), do: ""
+
+  defguardp upper?(char) when char >= ?A and char <= ?Z
+  defguardp digit?(char) when char >= ?0 and char <= ?9
+
+  defp do_underscore(<<h, t, rest::binary>>, _prev, acc)
+       when upper?(h) and not upper?(t) and not digit?(t) and t != ?. and t != ?_ do
+    do_underscore(rest, t, <<acc::binary, ?_, to_lower_char(h), t>>)
+  end
+
+  defp do_underscore(<<h, t::binary>>, prev, acc)
+       when upper?(h) and not upper?(prev) and prev != ?_ do
+    do_underscore(t, h, <<acc::binary, ?_, to_lower_char(h)>>)
+  end
+
+  defp do_underscore(<<?., h, t::binary>>, _prev, acc) do
+    do_underscore(t, h, <<acc::binary, ?/, to_lower_char(h)>>)
+  end
+
+  defp do_underscore(<<?.>>, _prev, acc), do: <<acc::binary, ?/>>
+
+  defp do_underscore(<<h, t::binary>>, _prev, acc) do
+    do_underscore(t, h, <<acc::binary, to_lower_char(h)>>)
+  end
+
+  defp do_underscore(<<>>, _prev, acc), do: acc
+
+  defp to_lower_char(char) when upper?(char), do: char + 32
+  defp to_lower_char(char), do: char
+
+  # `Macro.camelize/1`, built by appending so it is linear in the length of the word.
+  defp macro_camelize(word), do: camelize_start(word, "")
+
+  defp camelize_start(<<?_, t::binary>>, acc), do: camelize_start(t, acc)
+
+  defp camelize_start(<<h, t::binary>>, acc),
+    do: do_camelize(t, <<acc::binary, to_upper_char(h)>>)
+
+  defp camelize_start(<<>>, acc), do: acc
+
+  # Drops one of two underscores without building `<<?_, t::binary>>`, which would copy `t`.
+  defp do_camelize(<<?_, t::binary>>, acc) when binary_part(t, 0, 1) == "_",
+    do: do_camelize(t, acc)
+
+  defp do_camelize(<<?_, h, t::binary>>, acc) when h >= ?a and h <= ?z,
+    do: do_camelize(t, <<acc::binary, to_upper_char(h)>>)
+
+  defp do_camelize(<<?_, h, t::binary>>, acc) when digit?(h),
+    do: do_camelize(t, <<acc::binary, h>>)
+
+  defp do_camelize(<<?_>>, acc), do: acc
+  defp do_camelize(<<?/, t::binary>>, acc), do: camelize_start(t, <<acc::binary, ?.>>)
+  defp do_camelize(<<h, t::binary>>, acc), do: do_camelize(t, <<acc::binary, h>>)
+  defp do_camelize(<<>>, acc), do: acc
+
+  defp to_upper_char(char) when char >= ?a and char <= ?z, do: char - 32
+  defp to_upper_char(char), do: char
+
+  # Splits the leading `"__"` pairs off a name in one pass.
+  @doc false
+  @spec split_double_underscores(binary) :: {binary, binary}
+  def split_double_underscores(name) do
+    rest = trim_double_underscores(name)
+    {binary_part(name, 0, byte_size(name) - byte_size(rest)), rest}
+  end
+
+  defp trim_double_underscores("__" <> rest), do: trim_double_underscores(rest)
+  defp trim_double_underscores(rest), do: rest
 
   @doc false
   @spec escapable?(any()) :: boolean()

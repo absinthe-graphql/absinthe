@@ -41,9 +41,14 @@ defmodule Absinthe.Phase.Document.Validation.Result do
     {node, :lists.reverse(errs) ++ errors}
   end
 
-  defp handle_node(%{raw: raw} = node, errors) do
-    {_, errors} = Blueprint.prewalk(raw, errors, &handle_node/2)
-    {node, errors}
+  # The walk reaches every input value through `normalized`, never through
+  # `raw`. The errors that live only on the raw side are a variable's, at
+  # `raw.content`, where `NoUndefinedVariables` and `Arguments.VariableTypesMatch`
+  # put them, so that is the only raw node read. `raw` holds the whole subtree
+  # below the value, so walking all of it at every level would take time
+  # quadratic in the nesting depth.
+  defp handle_node(%{raw: %{content: %{errors: errs}}} = node, errors) do
+    {node, :lists.reverse(errs) ++ errors}
   end
 
   defp handle_node(node, acc), do: {node, acc}

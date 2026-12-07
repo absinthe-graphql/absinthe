@@ -48,17 +48,23 @@ defmodule Absinthe.Resolution.Projector do
   defp response_key(%{alias: alias}), do: alias
   defp response_key(%{name: name}), do: name
 
+  # A fragment is collected once per selection set, as in CollectFields
+  # (GraphQL, section 6.3.2): spreading it again adds only fields that are
+  # already there, and expanding every spread would take time exponential in
+  # the number of fragments that each spread the next more than once.
   defp collect(selections, parent_type, %{fragments: fragments, schema: schema}) do
-    {acc, _index} = do_collect(selections, fragments, parent_type, schema, 0, %{})
+    {acc, _index, _visited} =
+      do_collect(selections, fragments, parent_type, schema, 0, %{}, %{})
+
     acc
   end
 
-  defp do_collect([], _, _, _, index, acc), do: {acc, index}
+  defp do_collect([], _, _, _, index, acc, visited), do: {acc, index, visited}
 
-  defp do_collect([selection | selections], fragments, parent_type, schema, index, acc) do
+  defp do_collect([selection | selections], fragments, parent_type, schema, index, acc, visited) do
     case selection do
       %{flags: %{skip: _}} ->
-        do_collect(selections, fragments, parent_type, schema, index, acc)
+        do_collect(selections, fragments, parent_type, schema, index, acc, visited)
 
       %Blueprint.Document.Field{} = field ->
         field = update_schema_node(field, parent_type)
@@ -69,13 +75,13 @@ defmodule Absinthe.Resolution.Projector do
             {existing_index, [field | fields]}
           end)
 
-        do_collect(selections, fragments, parent_type, schema, index + 1, acc)
+        do_collect(selections, fragments, parent_type, schema, index + 1, acc, visited)
 
       %Blueprint.Document.Fragment.Inline{
         type_condition: %{schema_node: condition},
         selections: inner_selections
       } ->
-        {acc, index} =
+        {acc, index, visited} =
           conditionally_collect(
             condition,
             inner_selections,
@@ -83,26 +89,33 @@ defmodule Absinthe.Resolution.Projector do
             parent_type,
             schema,
             index,
-            acc
+            acc,
+            visited
           )
 
-        do_collect(selections, fragments, parent_type, schema, index, acc)
+        do_collect(selections, fragments, parent_type, schema, index, acc, visited)
 
       %Blueprint.Document.Fragment.Spread{name: name} ->
-        %{type_condition: condition, selections: inner_selections} = Map.fetch!(fragments, name)
+        if Map.has_key?(visited, name) do
+          do_collect(selections, fragments, parent_type, schema, index, acc, visited)
+        else
+          %{type_condition: condition, selections: inner_selections} =
+            Map.fetch!(fragments, name)
 
-        {acc, index} =
-          conditionally_collect(
-            condition,
-            inner_selections,
-            fragments,
-            parent_type,
-            schema,
-            index,
-            acc
-          )
+          {acc, index, visited} =
+            conditionally_collect(
+              condition,
+              inner_selections,
+              fragments,
+              parent_type,
+              schema,
+              index,
+              acc,
+              Map.put(visited, name, true)
+            )
 
-        do_collect(selections, fragments, parent_type, schema, index, acc)
+          do_collect(selections, fragments, parent_type, schema, index, acc, visited)
+        end
     end
   end
 
@@ -126,13 +139,22 @@ defmodule Absinthe.Resolution.Projector do
     flatten(fields, selections ++ acc)
   end
 
-  defp conditionally_collect(condition, selections, fragments, parent_type, schema, index, acc) do
+  defp conditionally_collect(
+         condition,
+         selections,
+         fragments,
+         parent_type,
+         schema,
+         index,
+         acc,
+         visited
+       ) do
     condition
     |> normalize_condition(schema)
     |> passes_type_condition?(parent_type)
     |> case do
-      true -> do_collect(selections, fragments, parent_type, schema, index, acc)
-      false -> {acc, index}
+      true -> do_collect(selections, fragments, parent_type, schema, index, acc, visited)
+      false -> {acc, index, visited}
     end
   end
 
