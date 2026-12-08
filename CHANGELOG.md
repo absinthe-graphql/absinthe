@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.14.1](https://github.com/absinthe-graphql/absinthe/compare/v1.14.0...v1.14.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* don't print integers of more than 100 digits in error messages (GHSA-73qf-4m22-hppm) ([c02dd60](https://github.com/absinthe-graphql/absinthe/commit/c02dd609075afd56691373ad83a26350cb17d68a))
+
 ## [1.14.0](https://github.com/absinthe-graphql/absinthe/compare/v1.13.0...v1.14.0) (2026-12-07)
 
 
