@@ -73,8 +73,9 @@ defmodule Absinthe.Execution.SubscriptionTest do
       end)
     end
 
-    def publish_mutation(_proxy_topic, _mutation_result, _subscribed_fields) do
+    def publish_mutation(proxy_topic, mutation_result, subscribed_fields) do
       # this pubsub is local and doesn't support clusters
+      send(self(), {:publish_mutation, proxy_topic, mutation_result, subscribed_fields})
       :ok
     end
   end
@@ -503,6 +504,49 @@ defmodule Absinthe.Execution.SubscriptionTest do
                variables: %{"userId" => id},
                context: %{pubsub: PubSub}
              )
+
+    assert_receive({:broadcast, msg})
+
+    assert %{
+             event: "subscription:data",
+             result: %{data: %{"user" => %{"id" => "1", "name" => "foo"}}},
+             topic: topic
+           } == msg
+  end
+
+  test "trigger topic functions are resolved before publishing to other nodes" do
+    mutation = """
+    mutation ($userId: ID!) {
+      updateUser(id: $userId) { id name }
+    }
+    """
+
+    assert {:ok, %{data: _}} =
+             run_subscription(mutation, Schema,
+               variables: %{"userId" => "1"},
+               context: %{pubsub: PubSub}
+             )
+
+    assert_receive {:publish_mutation, _proxy_topic, _mutation_result, [user: ["1", "*"]]}
+  end
+
+  @query """
+  subscription ($userId: ID!) {
+    user(id: $userId) { id name }
+  }
+  """
+  test "publishes mutations received with a topic function" do
+    assert {:ok, %{"subscribed" => topic}} =
+             run_subscription(
+               @query,
+               Schema,
+               variables: %{"userId" => "1"},
+               context: %{pubsub: PubSub}
+             )
+
+    Absinthe.Subscription.Local.publish_mutation(PubSub, %{id: "1", name: "foo"},
+      user: [topic: fn user -> user.id end]
+    )
 
     assert_receive({:broadcast, msg})
 
