@@ -31,77 +31,159 @@ defmodule Absinthe.Phase.Document.Validation.NoFragmentCycles do
     end
   end
 
-  # Check a list of fragments for cycles
+  # Check a list of fragments for cycles. Each set of fragments that spread
+  # each other in a cycle gets one error, at the first of them in the document.
+  # Without cycles, the fragments come back with the ones they spread first.
   @spec check([Blueprint.Document.Fragment.Named.t()]) ::
           {[Blueprint.Document.Fragment.Named.t()], integer}
   defp check(fragments) do
-    graph = :digraph.new([:cyclic])
+    # The blueprint holds the fragments in reverse document order.
+    fragments = Enum.reverse(fragments)
+    names = fragments |> Enum.map(& &1.name) |> Enum.uniq()
+    position = names |> Enum.with_index() |> Map.new()
 
-    try do
-      with {fragments, 0} <- check(fragments, graph) do
-        fragments = Map.new(fragments, &{&1.name, &1})
+    spreads =
+      fragments
+      |> Enum.group_by(& &1.name, &spread_names/1)
+      |> Map.new(fn {name, lists} -> {name, lists |> Enum.concat() |> Enum.uniq()} end)
 
-        fragments =
-          graph
-          |> :digraph_utils.topsort()
-          |> Enum.reverse()
-          |> Enum.map(&Map.get(fragments, &1))
-          |> Enum.reject(&is_nil/1)
+    components = components(names, spreads)
 
-        {fragments, 0}
+    cycles =
+      for component <- components, cyclic?(component, spreads), into: %{} do
+        name = Enum.min_by(component, &Map.fetch!(position, &1))
+        {name, cycle(name, component, spreads)}
       end
-    after
-      :digraph.delete(graph)
+
+    if cycles == %{} do
+      definitions = Map.new(fragments, &{&1.name, &1})
+      {components |> Enum.concat() |> Enum.map(&Map.fetch!(definitions, &1)), 0}
+    else
+      # Only the first definition of a name gets its error, so that repeating
+      # a definition does not repeat the message.
+      {fragments, _cycles} =
+        Enum.map_reduce(fragments, cycles, fn fragment, cycles ->
+          {cycle, cycles} = Map.pop(cycles, fragment.name, false)
+          errors = cycle_errors(fragment, cycle)
+          {update_in(fragment.errors, &(errors ++ &1)), cycles}
+        end)
+
+      {fragments, map_size(cycles)}
     end
   end
 
-  @spec check([Blueprint.Document.Fragment.Named.t()], :digraph.graph()) ::
-          {[Blueprint.Document.Fragment.Named.t()], integer}
-  defp check(fragments, graph) do
-    Enum.each(fragments, fn node -> Blueprint.prewalk(node, &vertex(&1, graph)) end)
+  # The names of the fragments a fragment spreads, once each, in document order.
+  defp spread_names(fragment) do
+    {_, names} =
+      Blueprint.prewalk(fragment, [], fn
+        %Blueprint.Document.Fragment.Spread{name: name} = spread, names ->
+          {spread, [name | names]}
 
-    {modified, error_count} =
-      Enum.reduce(fragments, {[], 0}, fn fragment, {processed, error_count} ->
-        errors_to_add = cycle_errors(fragment, :digraph.get_cycle(graph, fragment.name))
-        fragment_with_errors = update_in(fragment.errors, &(errors_to_add ++ &1))
-        {[fragment_with_errors | processed], error_count + length(errors_to_add)}
+        node, names ->
+          {node, names}
       end)
 
-    {modified, error_count}
+    Enum.reverse(names)
   end
 
-  # Add a vertex modeling a fragment
-  @spec vertex(Blueprint.Document.Fragment.Named.t(), :digraph.graph()) ::
-          Blueprint.Document.Fragment.Named.t()
-  defp vertex(%Blueprint.Document.Fragment.Named{} = fragment, graph) do
-    :digraph.add_vertex(graph, fragment.name)
+  # The strongly connected components of the spreads, by Tarjan's algorithm,
+  # each after the components it spreads. A spread of an unknown fragment is
+  # left to `KnownFragmentNames`.
+  defp components(names, spreads) do
+    state = %{index: %{}, low: %{}, stack: [], on_stack: MapSet.new(), components: []}
 
-    Blueprint.prewalk(fragment, fn
-      %Blueprint.Document.Fragment.Spread{} = spread ->
-        edge(fragment, spread, graph)
-        spread
-
-      node ->
-        node
+    names
+    |> Enum.reduce(state, fn name, state ->
+      if Map.has_key?(state.index, name), do: state, else: connect(name, spreads, state)
     end)
-
-    fragment
+    |> Map.fetch!(:components)
+    |> Enum.reverse()
   end
 
-  defp vertex(fragment, _graph) do
-    fragment
+  defp connect(name, spreads, state) do
+    index = map_size(state.index)
+
+    state = %{
+      state
+      | index: Map.put(state.index, name, index),
+        low: Map.put(state.low, name, index),
+        stack: [name | state.stack],
+        on_stack: MapSet.put(state.on_stack, name)
+    }
+
+    state =
+      spreads
+      |> Map.fetch!(name)
+      |> Enum.reduce(state, fn next, state ->
+        cond do
+          not Map.has_key?(spreads, next) ->
+            state
+
+          not Map.has_key?(state.index, next) ->
+            state = connect(next, spreads, state)
+            %{state | low: Map.update!(state.low, name, &min(&1, Map.fetch!(state.low, next)))}
+
+          MapSet.member?(state.on_stack, next) ->
+            %{state | low: Map.update!(state.low, name, &min(&1, Map.fetch!(state.index, next)))}
+
+          true ->
+            state
+        end
+      end)
+
+    if Map.fetch!(state.low, name) == index do
+      {component, stack} = pop_component(state.stack, name, [])
+
+      %{
+        state
+        | stack: stack,
+          on_stack: Enum.reduce(component, state.on_stack, &MapSet.delete(&2, &1)),
+          components: [component | state.components]
+      }
+    else
+      state
+    end
   end
 
-  # Add an edge, modeling the relationship between two fragments
-  @spec edge(
-          Blueprint.Document.Fragment.Named.t(),
-          Blueprint.Document.Fragment.Spread.t(),
-          :digraph.graph()
-        ) :: true
-  defp edge(fragment, spread, graph) do
-    :digraph.add_vertex(graph, spread.name)
-    :digraph.add_edge(graph, fragment.name, spread.name)
-    true
+  defp pop_component([name | stack], name, component), do: {[name | component], stack}
+
+  defp pop_component([other | stack], name, component),
+    do: pop_component(stack, name, [other | component])
+
+  defp cyclic?([name], spreads), do: name in Map.fetch!(spreads, name)
+  defp cyclic?(_component, _spreads), do: true
+
+  # A cycle from a fragment back to itself, through the fragments of its
+  # component: depth first in the order of the spreads, visiting each once.
+  defp cycle(name, component, spreads) do
+    if name in Map.fetch!(spreads, name) do
+      [name]
+    else
+      find_cycle(
+        [{name, Map.fetch!(spreads, name)}],
+        name,
+        MapSet.new(component),
+        MapSet.new([name]),
+        spreads
+      )
+    end
+  end
+
+  defp find_cycle([{fragment, [target | _]} | stack], target, _members, _seen, _spreads) do
+    Enum.reduce([{fragment, []} | stack], [target], fn {name, _}, path -> [name | path] end)
+  end
+
+  defp find_cycle([{fragment, [next | rest]} | stack], target, members, seen, spreads) do
+    if MapSet.member?(seen, next) or not MapSet.member?(members, next) do
+      find_cycle([{fragment, rest} | stack], target, members, seen, spreads)
+    else
+      stack = [{next, Map.fetch!(spreads, next)}, {fragment, rest} | stack]
+      find_cycle(stack, target, members, MapSet.put(seen, next), spreads)
+    end
+  end
+
+  defp find_cycle([{_fragment, []} | stack], target, members, seen, spreads) do
+    find_cycle(stack, target, members, seen, spreads)
   end
 
   # Generate an error for a cyclic reference

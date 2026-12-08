@@ -213,6 +213,7 @@ defmodule Absinthe.Middleware.BatchTest do
                      }, _}}
   end
 
+  @tag :capture_log
   test "when batch function raises it emits an :exception telemetry event", %{test: test} do
     doc = """
     {raising}

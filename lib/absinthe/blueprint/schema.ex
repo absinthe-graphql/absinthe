@@ -58,7 +58,8 @@ defmodule Absinthe.Blueprint.Schema do
   end
 
   def functions(module) do
-    if function_exported?(module, :functions, 0) do
+    # function_exported?/3 is false for a module that isn't loaded yet.
+    if Code.ensure_loaded?(module) and function_exported?(module, :functions, 0) do
       module.functions()
     else
       []
@@ -275,6 +276,7 @@ defmodule Absinthe.Blueprint.Schema do
   end
 
   defp build_types([:close | rest], [%Schema.DirectiveDefinition{} = dir, schema | stack], buff) do
+    dir = Map.update!(dir, :arguments, &Enum.reverse/1)
     build_types(rest, [push(schema, :directive_definitions, dir) | stack], buff)
   end
 

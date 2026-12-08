@@ -123,6 +123,26 @@ defmodule Mix.Tasks.Absinthe.Schema.SdlTest do
     end
   end
 
+  defmodule TestPrototype do
+    use Absinthe.Schema.Prototype
+
+    directive :feature do
+      on [:field_definition]
+    end
+  end
+
+  defmodule TestSchemaWithPrototype do
+    use Absinthe.Schema
+
+    @prototype_schema TestPrototype
+
+    query do
+      field :hello, :string do
+        directive :feature
+      end
+    end
+  end
+
   @test_mod_schema "Mix.Tasks.Absinthe.Schema.SdlTest.TestSchemaWithMods"
 
   setup_all do
@@ -172,6 +192,16 @@ defmodule Mix.Tasks.Absinthe.Schema.SdlTest do
       assert schema =~ "type Mod {"
       assert schema =~ "modField: String"
       assert schema =~ "type Robot implements Being"
+    end
+
+    test "Generate schema with the prototype's directives" do
+      argv = ["--schema", "#{TestSchemaWithPrototype}"]
+      opts = Task.parse_options(argv)
+
+      {:ok, schema} = Task.generate_schema(opts)
+
+      assert schema =~ "directive @feature on FIELD_DEFINITION"
+      assert schema =~ "hello: String @feature"
     end
 
     @tag :tmp_dir

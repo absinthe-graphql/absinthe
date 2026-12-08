@@ -52,13 +52,14 @@ defmodule Absinthe.Adapter.LanguageConventions do
     nil
   end
 
-  def to_internal_name("__" <> camelized_name, role) do
-    "__" <> to_internal_name(camelized_name, role)
+  def to_internal_name("__" <> _ = camelized_name, role) do
+    {prefix, rest} = Utils.split_double_underscores(camelized_name)
+    prefix <> to_internal_name(rest, role)
   end
 
   def to_internal_name(camelized_name, _role) when is_binary(camelized_name) do
     camelized_name
-    |> Macro.underscore()
+    |> Utils.underscore()
   end
 
   @doc "Converts a snake_case name to camelCase"
@@ -67,8 +68,9 @@ defmodule Absinthe.Adapter.LanguageConventions do
     nil
   end
 
-  def to_external_name("__" <> underscored_name, role) do
-    "__" <> to_external_name(underscored_name, role)
+  def to_external_name("__" <> _ = underscored_name, role) do
+    {prefix, rest} = Utils.split_double_underscores(underscored_name)
+    prefix <> to_external_name(rest, role)
   end
 
   def to_external_name(<<c::utf8, _::binary>> = name, _) when c in ?A..?Z do

@@ -12,43 +12,113 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   # unlike wall time they don't depend on how fast the machine is or what else
   # is running. None of these phases spawn processes, so all of their work is
   # charged to the test process.
-  use Absinthe.Case, async: true
+  #
+  # Some work, such as comparing two large terms, is not charged as reductions.
+  # A phase whose quadratic cost lay there is timed instead (`measure: :time`):
+  # the ratio of two timings on the same machine still doesn't depend on its
+  # speed, but it does vary with what else is running, so a timed phase is run
+  # on n and 4n, where linear (4x) and quadratic (16x) are further apart. The
+  # module is not async so that no other tests run while a phase is timed.
+  use Absinthe.Case, async: false
 
   alias Absinthe.{Phase, Pipeline}
 
   @n 1_000
   @max_ratio 3
+  @max_idle_wait_ms 5_000
 
-  defp assert_linear(build_document, phases, description) do
+  defp assert_linear(build_document, phases, description, opts \\ []) do
+    n = Keyword.get(opts, :n, @n)
+    measure = Keyword.get(opts, :measure, :reductions)
+    {factor, max_ratio} = scale(measure)
     pipeline = Pipeline.for_document(Absinthe.Fixtures.PetsSchema, jump_phases: false)
-    small = build_document.(@n)
-    large = build_document.(2 * @n)
+    small = build_document.(n)
+    large = build_document.(factor * n)
 
     quadratic =
       for phase <- phases,
-          ratio = reductions(pipeline, phase, large) / reductions(pipeline, phase, small),
-          ratio >= @max_ratio,
+          {small_cost, large_cost} = costs(measure, pipeline, phase, small, large),
+          ratio = large_cost / small_cost,
+          ratio >= max_ratio,
           do: "#{inspect(phase)} did #{Float.round(ratio, 1)}x the work"
 
     assert quadratic == [],
-           "Validating #{description}: doubling n from #{@n} to #{2 * @n} should " <>
-             "roughly double the work of each phase (quadratic behaviour detected):\n" <>
+           "Validating #{description}: multiplying n by #{factor}, from #{n} to #{factor * n}, " <>
+             "should roughly multiply the work of each phase by #{factor} " <>
+             "(quadratic behaviour detected):\n" <>
              Enum.join(quadratic, "\n")
   end
 
-  defp reductions(pipeline, phase, document) do
-    {:ok, blueprint, _} = Pipeline.run(document, Pipeline.before(pipeline, phase))
+  # How much larger the large document is, and the ratio of the costs at which a
+  # phase counts as quadratic.
+  defp scale(:reductions), do: {2, @max_ratio}
+  defp scale(:time), do: {4, 8}
+
+  defp costs(measure, pipeline, phase, small, large) do
+    [small, large] =
+      for document <- [small, large] do
+        {:ok, blueprint, _} = Pipeline.run(document, Pipeline.before(pipeline, phase))
+        blueprint
+      end
+
+    # Run the phase with the options the pipeline gives it, which some phases need.
+    {_, options} = Enum.find(List.flatten(pipeline), {phase, []}, &match?({^phase, _}, &1))
 
     # Garbage collection is charged as reductions too, and how much of it a run
-    # triggers varies, so keep the cheapest of a few runs.
-    Enum.min(
-      for _ <- 1..3 do
-        {:reductions, before} = Process.info(self(), :reductions)
-        Pipeline.run(blueprint, [phase])
-        {:reductions, after_run} = Process.info(self(), :reductions)
-        after_run - before
-      end
-    )
+    # triggers varies, so keep the cheapest of a few runs. A timing also varies
+    # with what else the machine is doing, so it gets many more of them, taking
+    # turns between the two documents so that a slow spell slows both.
+    runs = if measure == :time, do: 15, else: 3
+    deadline = System.monotonic_time(:millisecond) + @max_idle_wait_ms
+
+    {small_costs, large_costs} =
+      Enum.unzip(
+        for _ <- 1..runs do
+          {run_cost(measure, phase, small, options, deadline),
+           run_cost(measure, phase, large, options, deadline)}
+        end
+      )
+
+    {Enum.min(small_costs), Enum.min(large_costs)}
+  end
+
+  defp run_cost(:reductions, phase, blueprint, options, _deadline) do
+    {:reductions, before} = Process.info(self(), :reductions)
+    phase.run(blueprint, options)
+    {:reductions, after_run} = Process.info(self(), :reductions)
+    after_run - before
+  end
+
+  # Each garbage collection scans the whole stack, which a deeply nested document
+  # makes deep, so on some OTP versions the time spent collecting grows faster
+  # than the document. Time the phase in a process whose heaps are large enough
+  # that it never collects, so only the phase's own work is timed. The blueprint's
+  # names are sub-binaries of the document, which count towards the binary heap.
+  defp run_cost(:time, phase, blueprint, options, deadline) do
+    await_idle(deadline)
+    heap = 4 * :erts_debug.flat_size(blueprint)
+
+    {pid, ref} =
+      :erlang.spawn_opt(
+        fn -> exit({:elapsed, elem(:timer.tc(phase, :run, [blueprint, options]), 0)}) end,
+        [:monitor, min_heap_size: heap, min_bin_vheap_size: heap]
+      )
+
+    receive do
+      {:DOWN, ^ref, :process, ^pid, {:elapsed, elapsed_us}} -> elapsed_us
+      {:DOWN, ^ref, :process, ^pid, reason} -> exit(reason)
+    end
+  end
+
+  # Tests that redefine modules leave old code for the VM to purge, and purging
+  # makes it check every process, the timing process and its large heap included.
+  # Wait until nothing but this process is running, up to the deadline.
+  defp await_idle(deadline) do
+    if :erlang.statistics(:total_active_tasks_all) > 1 and
+         System.monotonic_time(:millisecond) < deadline do
+      Process.sleep(1)
+      await_idle(deadline)
+    end
   end
 
   test "one operation with many variable definitions" do
@@ -217,6 +287,79 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
       end,
       [Phase.Document.Validation.OverlappingFieldsCanBeMerged],
       "n operations merging a field an n-times repeated fragment field"
+    )
+  end
+
+  test "a deeply nested list value" do
+    assert_linear(
+      fn n ->
+        value = String.duplicate("[", n) <> String.duplicate("]", n)
+        "{ complicatedArgs { stringListArgField(stringListArg: #{value}) } }"
+      end,
+      [Phase.Document.Validation.Result],
+      "a list value nested n deep"
+    )
+  end
+
+  test "a long chain of fragment spreads" do
+    assert_linear(
+      fn n ->
+        chain = Enum.map_join(1..n, " ", &"fragment F#{&1} on Dog { ...F#{&1 + 1} }")
+        "{ dog { ...F1 } } #{chain} fragment F#{n + 1} on Dog { name }"
+      end,
+      [Phase.Document.Validation.NoFragmentCycles],
+      "a chain of n fragment spreads"
+    )
+  end
+
+  test "one fragment spread many times" do
+    assert_linear(
+      fn n ->
+        spreads = String.duplicate("...G ", n)
+        "{ dog { ...F } } fragment F on Dog { #{spreads} } fragment G on Dog { name }"
+      end,
+      [Phase.Document.Validation.NoFragmentCycles],
+      "n spreads of one fragment",
+      n: 4_000
+    )
+  end
+
+  test "many fragments in a cycle through one fragment" do
+    assert_linear(
+      fn n ->
+        hub = Enum.map_join(1..n, " ", &"...L#{&1}")
+        leaves = Enum.map_join(1..n, " ", &"fragment L#{&1} on Dog { ...H }")
+        "{ dog { ...H } } fragment H on Dog { #{hub} } #{leaves}"
+      end,
+      [Phase.Document.Validation.NoFragmentCycles],
+      "n fragments in a cycle through one fragment"
+    )
+  end
+
+  test "one directive repeated many times" do
+    assert_linear(
+      fn n -> "{ dog { name #{String.duplicate("@skip(if: false) ", n)} } }" end,
+      [Phase.Document.Validation.RepeatableDirectives],
+      "n repeats of one directive"
+    )
+  end
+
+  test "deeply nested selections of an unknown field" do
+    assert_linear(
+      fn n -> "{ dog { #{String.duplicate("x { ", n)}x#{String.duplicate(" }", n)} } }" end,
+      [Phase.Schema],
+      "selections nested n deep",
+      n: 8_000,
+      measure: :time
+    )
+  end
+
+  test "one very long unknown field name" do
+    assert_linear(
+      fn n -> "{ dog { #{String.duplicate("x", n)} } }" end,
+      [Phase.Document.Validation.FieldsOnCorrectType],
+      "an unknown field name of n characters",
+      n: 64_000
     )
   end
 end

@@ -33,6 +33,12 @@ defmodule Absinthe.Phase.Document.Validation.RepeatableDirectives do
   end
 
   defp check_directives(node) do
+    # Counted once per node, so the check is linear in the number of directives.
+    counts =
+      node.directives
+      |> Enum.reject(&is_nil(&1.schema_node))
+      |> Enum.frequencies_by(& &1.schema_node.identifier)
+
     directives =
       for directive <- node.directives do
         case directive do
@@ -42,26 +48,13 @@ defmodule Absinthe.Phase.Document.Validation.RepeatableDirectives do
           %{schema_node: %{repeatable: true}} ->
             directive
 
-          directive ->
-            check_duplicates(
-              directive,
-              Enum.filter(
-                node.directives,
-                &compare_directive_schema_node(directive.schema_node, &1.schema_node)
-              )
-            )
+          %{schema_node: %{identifier: identifier}} ->
+            check_duplicates(directive, Map.fetch!(counts, identifier))
         end
       end
 
     %{node | directives: directives}
   end
-
-  defp compare_directive_schema_node(_, nil), do: false
-
-  defp compare_directive_schema_node(%{identifier: identifier}, %{identifier: identifier}),
-    do: true
-
-  defp compare_directive_schema_node(_, _), do: false
 
   # Generate the error for the node
   @spec error_repeated(Blueprint.node_t()) :: Phase.Error.t()
@@ -73,11 +66,11 @@ defmodule Absinthe.Phase.Document.Validation.RepeatableDirectives do
     }
   end
 
-  defp check_duplicates(directive, [_single]) do
+  defp check_duplicates(directive, 1) do
     directive
   end
 
-  defp check_duplicates(directive, _multiple) do
+  defp check_duplicates(directive, _count) do
     directive
     |> flag_invalid(:duplicate_directive)
     |> put_error(error_repeated(directive))

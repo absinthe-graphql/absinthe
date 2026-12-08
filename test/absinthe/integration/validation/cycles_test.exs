@@ -22,10 +22,6 @@ defmodule Elixir.Absinthe.Integration.Validation.CyclesTest do
                 %{
                   message: "Cannot spread fragment \"Foo\" within itself via \"Bar\", \"Foo\".",
                   locations: [%{column: 1, line: 4}]
-                },
-                %{
-                  message: "Cannot spread fragment \"Bar\" within itself via \"Foo\", \"Bar\".",
-                  locations: [%{column: 1, line: 8}]
                 }
               ]
             }} == Absinthe.run(@query, Absinthe.Fixtures.Things.MacroSchema, [])

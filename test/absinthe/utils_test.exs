@@ -26,6 +26,30 @@ defmodule Absinthe.UtilsTest do
     end
   end
 
+  describe "underscore and camelize" do
+    test "give the same results as the Macro functions they replace" do
+      names =
+        ~w(foo fooBar FooBar FOOBar fooBAR foo_bar Foo_Bar foo1Bar foo.bar foo.Bar foo. .foo
+           FOO a A aB Ab ABc aBC __fooBar fooBar_ foo__Bar foo_1 foo/bar foo/_bar _ __)
+
+      bytes = ~c"aAzZ09._/ " ++ [195, 169]
+      :rand.seed(:exsss, {1, 2, 3})
+
+      random =
+        for _ <- 1..5_000 do
+          for _ <- 1..:rand.uniform(10)//1, into: "", do: <<Enum.random(bytes)>>
+        end
+
+      for name <- ["" | names] ++ random do
+        assert Utils.underscore(name) == Macro.underscore(name), inspect(name)
+
+        rest = String.trim_leading(name, "_")
+        leading = String.duplicate("_", String.length(name) - String.length(rest))
+        assert Utils.camelize(name) == leading <> Macro.camelize(rest), inspect(name)
+      end
+    end
+  end
+
   defmodule Schema do
     use Absinthe.Schema.Notation
 
