@@ -217,6 +217,69 @@ defmodule Absinthe.Phase.Document.Validation.ArgumentsOfCorrectTypeTest do
       )
     end
 
+    test "Integer of 100 digits into Int" do
+      digits = String.duplicate("9", 100)
+
+      assert_fails_validation(
+        """
+        {
+          complicatedArgs {
+            intArgField(intArg: #{digits})
+          }
+        }
+        """,
+        [],
+        bad_argument("intArg", "Int", digits, 3, [])
+      )
+    end
+
+    test "Integer of more than 100 digits into Int" do
+      assert_fails_validation(
+        """
+        {
+          complicatedArgs {
+            intArgField(intArg: -1#{String.duplicate("0", 100)})
+          }
+        }
+        """,
+        [],
+        bad_argument("intArg", "Int", "<integer of more than 100 digits>", 3, [])
+      )
+    end
+
+    # GHSA-73qf-4m22-hppm: printing an integer this long takes seconds on OTP 28
+    # and earlier, so it must not be printed at all.
+    test "Very long integer into Int, in a list and in an input object" do
+      digits = String.duplicate("9", 100_000)
+      placeholder = "<integer of more than 100 digits>"
+
+      assert_fails_validation(
+        """
+        {
+          complicatedArgs {
+            intArgField(intArg: #{digits})
+            stringListArgField(stringListArg: ["one", #{digits}])
+            complexArgField(complexArg: {requiredField: true, intField: #{digits}})
+          }
+        }
+        """,
+        [],
+        [
+          bad_argument("intArg", "Int", placeholder, 3, []),
+          bad_argument("stringListArg", "[String]", ~s(["one", #{placeholder}]), 4, [
+            @phase.value_error_message(1, "String", placeholder)
+          ]),
+          bad_argument(
+            "complexArg",
+            "ComplexInput",
+            "{requiredField: true, intField: #{placeholder}}",
+            5,
+            [@phase.value_error_message("intField", "Int", placeholder)]
+          )
+        ]
+      )
+    end
+
     test "Unquoted String into Int" do
       assert_fails_validation(
         """

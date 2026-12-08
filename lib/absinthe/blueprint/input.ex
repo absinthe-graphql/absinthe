@@ -88,7 +88,18 @@ defmodule Absinthe.Blueprint.Input do
     Input.String
   ]
 
+  # Printing an integer in decimal takes time quadratic in its number of digits
+  # on OTP 28 and earlier, and a document can hold an integer literal as long as
+  # the document itself. An integer this far beyond the range of any built-in
+  # scalar is shown as a placeholder instead, which a comparison decides cheaply.
+  @max_inspected_digits 100
+  @max_inspected_integer 10 ** @max_inspected_digits
+
   @spec inspect(t) :: String.t()
+  def inspect(%Input.Integer{value: value}) when abs(value) >= @max_inspected_integer do
+    "<integer of more than #{@max_inspected_digits} digits>"
+  end
+
   def inspect(%str{} = node) when str in @simple_inspect_types do
     Kernel.inspect(node.value)
   end
