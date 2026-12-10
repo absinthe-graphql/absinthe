@@ -16,7 +16,7 @@ defmodule Mix.Tasks.Absinthe.Schema.Sdl do
   ## Options
 
   * `--schema` - The name of the `Absinthe.Schema` module defining the schema to be generated.
-     Default: As [configured](https://hexdocs.pm/mix/Mix.Config.html) for `:absinthe` `:schema`
+     Default: As [configured](https://hexdocs.pm/elixir/Config.html) for `:absinthe` `:schema`
 
   ## Examples
 
