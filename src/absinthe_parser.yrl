@@ -14,7 +14,7 @@ Nonterminals
   ListValueConst ValuesConst ObjectValueConst ValueConst ArgumentConst ArgumentListConst DirectivesConst
   ArgumentsConst DirectiveConst ObjectFieldsConst ObjectFieldConst
   VariableDefinitionList Variable DefaultValue  
-  Type TypeCondition NamedTypeList NamedType ListType NonNullType
+  Type TypeCondition NamedTypeList NamedTypeListTail NamedTypeInList NamedType ListType NonNullType
   Value EnumValue ListValue Values ObjectValue ObjectFields ObjectField SchemaDefinition.
 
 Terminals
@@ -261,6 +261,10 @@ ObjectTypeDefinition -> 'type' Name '{' FieldDefinitionList '}' :
   build_ast_node('ObjectTypeDefinition', #{'name' => extract_binary('$2'), 'fields' => '$4'}, extract_location('$1')).
 ObjectTypeDefinition -> 'type' Name DirectivesConst '{' FieldDefinitionList '}' :
   build_ast_node('ObjectTypeDefinition', #{'name' => extract_binary('$2'), 'directives' => '$3', 'fields' => '$5'}, extract_location('$1')).
+ObjectTypeDefinition -> 'type' Name ImplementsInterfaces :
+  build_ast_node('ObjectTypeDefinition', #{'name' => extract_binary('$2'), 'interfaces' => '$3'}, extract_location('$1')).
+ObjectTypeDefinition -> 'type' Name ImplementsInterfaces DirectivesConst :
+  build_ast_node('ObjectTypeDefinition', #{'name' => extract_binary('$2'), 'interfaces' => '$3', 'directives' => '$4'}, extract_location('$1')).
 ObjectTypeDefinition -> 'type' Name ImplementsInterfaces '{' FieldDefinitionList '}' :
   build_ast_node('ObjectTypeDefinition', #{'name' => extract_binary('$2'), 'interfaces' => '$3', 'fields' => '$5'}, extract_location('$1')).
 ObjectTypeDefinition -> 'type' Name ImplementsInterfaces DirectivesConst '{' FieldDefinitionList '}' :
@@ -269,7 +273,16 @@ ObjectTypeDefinition -> 'type' Name ImplementsInterfaces DirectivesConst '{' Fie
 ImplementsInterfaces -> 'implements' NamedTypeList : '$2'.
 
 NamedTypeList -> NamedType : ['$1'].
-NamedTypeList -> NamedType NamedTypeList : ['$1'|'$2'].
+NamedTypeList -> NamedType NamedTypeListTail : ['$1'|'$2'].
+
+% `&` is ignored by the lexer, so a keyword after the first interface would
+% swallow the next definition when no fields follow.
+NamedTypeListTail -> NamedTypeInList : ['$1'].
+NamedTypeListTail -> NamedTypeInList NamedTypeListTail : ['$1'|'$2'].
+
+NamedTypeInList -> 'name' : build_ast_node('NamedType', #{'name' => extract_binary('$1')}, extract_location('$1')).
+NamedTypeInList -> 'on' : build_ast_node('NamedType', #{'name' => extract_binary('$1')}, extract_location('$1')).
+NamedTypeInList -> 'implements' : build_ast_node('NamedType', #{'name' => extract_binary('$1')}, extract_location('$1')).
 
 FieldDefinitionList -> FieldDefinition : ['$1'].
 FieldDefinitionList -> FieldDefinition FieldDefinitionList : ['$1'|'$2'].
@@ -303,6 +316,10 @@ InterfaceTypeDefinition -> 'interface' Name '{' FieldDefinitionList '}' :
   build_ast_node('InterfaceTypeDefinition', #{'name' => extract_binary('$2'), 'fields' => '$4'}, extract_location('$1')).
 InterfaceTypeDefinition -> 'interface' Name DirectivesConst '{' FieldDefinitionList '}' :
   build_ast_node('InterfaceTypeDefinition', #{'name' => extract_binary('$2'), 'directives' => '$3', 'fields' => '$5'}, extract_location('$1')).
+InterfaceTypeDefinition -> 'interface' Name ImplementsInterfaces :
+  build_ast_node('InterfaceTypeDefinition', #{'name' => extract_binary('$2'), 'interfaces' => '$3'}, extract_location('$1')).
+InterfaceTypeDefinition -> 'interface' Name ImplementsInterfaces DirectivesConst :
+  build_ast_node('InterfaceTypeDefinition', #{'name' => extract_binary('$2'), 'interfaces' => '$3', 'directives' => '$4'}, extract_location('$1')).
 InterfaceTypeDefinition -> 'interface' Name ImplementsInterfaces '{' FieldDefinitionList '}' :
   build_ast_node('InterfaceTypeDefinition', #{'name' => extract_binary('$2'), 'interfaces' => '$3', 'fields' => '$5'}, extract_location('$1')).
 InterfaceTypeDefinition -> 'interface' Name ImplementsInterfaces DirectivesConst '{' FieldDefinitionList '}' :
@@ -371,7 +388,7 @@ TypeExtensionDefinition -> 'extend' SchemaDefinition :
 TypeExtensionDefinition -> 'extend' UnionTypeDefinition :
   build_ast_node('TypeExtensionDefinition', #{'definition' => '$2'}, extract_location('$1')).
 
-Expect 10.
+Expect 14.
 
 Erlang code.
 
