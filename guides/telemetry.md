@@ -29,6 +29,14 @@ handler function to any of the following event names:
   exception is re-raised after the event is emitted, so existing error-handling
   code is not affected.
 - `[:absinthe, :middleware, :batch, :timeout]` when the batch processing times out
+- `[:absinthe, :middleware, :batch, :task, :start]`,
+  `[:absinthe, :middleware, :batch, :task, :stop]`, and
+  `[:absinthe, :middleware, :batch, :task, :exception]` around the batch
+  function itself, emitted from the task process that runs it. The metadata
+  includes `:batch_fun`, `:batch_opts`, and `:batch_data`. Because these events
+  come from that process, a handler can start work there, such as a span for a
+  tracer that keeps its context per process, and find the process that started
+  the batch at the head of `Process.get(:"$callers")`.
 
 Telemetry handlers are called with `measurements` and `metadata`. For details on
 what is passed, checkout `Absinthe.Phase.Telemetry`, `Absinthe.Middleware.Telemetry`,
@@ -38,7 +46,9 @@ For async, batch, and dataloader fields, Absinthe sends the final event when
 it gets the results. That might be later than when the results are ready. If
 you need to know how long the underlying operation took, you'll need to hook
 telemetry up to that underlying operation. See, for example, the recommended
-telemetry events in the documentation for `Ecto.Repo`.
+telemetry events in the documentation for `Ecto.Repo`. For batch fields, the
+`[:absinthe, :middleware, :batch, :task, ...]` events time the batch function
+alone.
 
 ## Interactive Telemetry
 
