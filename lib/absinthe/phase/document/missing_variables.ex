@@ -11,7 +11,8 @@ defmodule Absinthe.Phase.Document.MissingVariables do
   # If an argument or input object field is non null and missing, it is marked invalid
 
   use Absinthe.Phase
-  alias Absinthe.{Blueprint, Type}
+  alias Absinthe.Blueprint
+  alias Absinthe.Phase.Document.MissingLiterals
 
   @spec run(Blueprint.t(), Keyword.t()) :: {:ok, Blueprint.t()}
   def run(input, _options \\ []) do
@@ -35,18 +36,10 @@ defmodule Absinthe.Phase.Document.MissingVariables do
   defp handle_node(node), do: node
 
   defp handle_defaults(node, schema_node) do
-    case schema_node do
-      %{default_value: val} when not is_nil(val) ->
-        fill_default(node, val)
-
-      %{deprecation: %{}} ->
-        node
-
-      %{type: %Type.NonNull{}} ->
-        node |> flag_invalid(:missing)
-
-      _ ->
-        node
+    case MissingLiterals.fill(schema_node) do
+      :default -> fill_default(node, schema_node.default_value)
+      :missing -> flag_invalid(node, :missing)
+      :skip -> node
     end
   end
 

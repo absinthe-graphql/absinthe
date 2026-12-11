@@ -5,6 +5,12 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   # it, so validation time grew with the square of the document size. It should
   # now grow in proportion to the size of the document.
   #
+  # The phases a variable's value goes through used to walk the value again at
+  # each use of the variable, and to list the errors of a nested value at each
+  # level of it, so their time grew with the size of the value times the number
+  # of uses, or with the square of its depth. It should now grow in proportion
+  # to the size of the value and the document.
+  #
   # Each phase is run on a document of size n and on one of size 2n, counting
   # the reductions (units of work the VM charges to the process) it takes.
   # Doubling the input should roughly double the work of a linear phase and
@@ -27,17 +33,51 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   @max_ratio 3
   @max_idle_wait_ms 5_000
 
-  defp assert_linear(build_document, phases, description, opts \\ []) do
+  defmodule VariablesSchema do
+    use Absinthe.Schema
+
+    query do
+      field :ints, :integer do
+        arg :ints, list_of(:integer)
+      end
+
+      field :node, :integer do
+        arg :node, :node
+      end
+
+      field :lists, :integer do
+        arg :lists, list_of(list_of(:integer))
+      end
+
+      field :picks, :integer do
+        arg :picks, list_of(:pick)
+      end
+    end
+
+    input_object :node do
+      field :child, :node
+      field :value, :integer
+    end
+
+    input_object :pick do
+      directive :one_of
+      field :a, :integer
+      field :b, :integer
+    end
+  end
+
+  # `build_input` gives a document, or a document and the variables to run it with.
+  defp assert_linear(build_input, phases, description, opts \\ []) do
     n = Keyword.get(opts, :n, @n)
     measure = Keyword.get(opts, :measure, :reductions)
+    schema = Keyword.get(opts, :schema, Absinthe.Fixtures.PetsSchema)
     {factor, max_ratio} = scale(measure)
-    pipeline = Pipeline.for_document(Absinthe.Fixtures.PetsSchema, jump_phases: false)
-    small = build_document.(n)
-    large = build_document.(factor * n)
+    small = input(build_input.(n), schema)
+    large = input(build_input.(factor * n), schema)
 
     quadratic =
       for phase <- phases,
-          {small_cost, large_cost} = costs(measure, pipeline, phase, small, large),
+          {small_cost, large_cost} = costs(measure, phase, small, large),
           ratio = large_cost / small_cost,
           ratio >= max_ratio,
           do: "#{inspect(phase)} did #{Float.round(ratio, 1)}x the work"
@@ -54,15 +94,34 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
   defp scale(:reductions), do: {2, @max_ratio}
   defp scale(:time), do: {4, 8}
 
-  defp costs(measure, pipeline, phase, small, large) do
-    [small, large] =
-      for document <- [small, large] do
-        {:ok, blueprint, _} = Pipeline.run(document, Pipeline.before(pipeline, phase))
-        blueprint
-      end
+  defp input({document, variables}, schema) do
+    {document, Pipeline.for_document(schema, jump_phases: false, variables: variables)}
+  end
 
-    # Run the phase with the options the pipeline gives it, which some phases need.
-    {_, options} = Enum.find(List.flatten(pipeline), {phase, []}, &match?({^phase, _}, &1))
+  defp input(document, schema), do: input({document, %{}}, schema)
+
+  # The phases from the one that reads the variables' values up to `last`, as the
+  # pipeline under test has them.
+  defp variable_phases(last) do
+    VariablesSchema
+    |> Pipeline.for_document()
+    |> Pipeline.from(Phase.Document.Variables)
+    |> Pipeline.upto(last)
+    |> Enum.map(fn
+      {phase, _options} -> phase
+      phase -> phase
+    end)
+  end
+
+  defp costs(measure, phase, small, large) do
+    [{small, small_options}, {large, large_options}] =
+      for {document, pipeline} <- [small, large] do
+        {:ok, blueprint, _} = Pipeline.run(document, Pipeline.before(pipeline, phase))
+
+        # Run the phase with the options the pipeline gives it, which some phases need.
+        {_, options} = Enum.find(List.flatten(pipeline), {phase, []}, &match?({^phase, _}, &1))
+        {blueprint, options}
+      end
 
     # Garbage collection is charged as reductions too, and how much of it a run
     # triggers varies, so keep the cheapest of a few runs. A timing also varies
@@ -74,8 +133,8 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
     {small_costs, large_costs} =
       Enum.unzip(
         for _ <- 1..runs do
-          {run_cost(measure, phase, small, options, deadline),
-           run_cost(measure, phase, large, options, deadline)}
+          {run_cost(measure, phase, small, small_options, deadline),
+           run_cost(measure, phase, large, large_options, deadline)}
         end
       )
 
@@ -290,5 +349,93 @@ defmodule Absinthe.Phase.Document.Validation.AlgorithmicComplexityTest do
       "an unknown field name of n characters",
       n: 64_000
     )
+  end
+
+  test "a variable's value used many times" do
+    assert_linear(
+      fn n ->
+        uses = Enum.map_join(1..n, " ", &"f#{&1}: ints(ints: $v)")
+        {"query Q($v: [Int]) { #{uses} }", %{"v" => Enum.to_list(1..n)}}
+      end,
+      variable_phases(Phase.Document.Arguments.Data),
+      "a list of n integers in a variable used n times",
+      schema: VariablesSchema,
+      n: 100
+    )
+  end
+
+  test "a variable's default value used many times" do
+    assert_linear(
+      fn n ->
+        uses = Enum.map_join(1..n, " ", &"f#{&1}: ints(ints: $v)")
+        "query Q($v: [Int] = [#{Enum.join(1..n, ", ")}]) { #{uses} }"
+      end,
+      variable_phases(Phase.Document.Arguments.Data),
+      "a default value of n integers used n times",
+      schema: VariablesSchema,
+      n: 100
+    )
+  end
+
+  test "an invalid default value used many times as a list item" do
+    assert_linear(
+      fn n ->
+        uses = Enum.map_join(1..n, " ", &"f#{&1}: lists(lists: [$v])")
+        "query Q($v: [Int] = [#{Enum.join(1..n, ", ")}, x]) { #{uses} }"
+      end,
+      # The phase that shows the value of an invalid list item
+      [Phase.Document.Validation.ArgumentsOfCorrectType],
+      "an invalid default value of n integers used n times as a list item",
+      schema: VariablesSchema,
+      n: 1_000
+    )
+  end
+
+  test "a variable value with many @oneOf errors used many times" do
+    assert_linear(
+      fn n ->
+        uses = Enum.map_join(1..n, " ", &"f#{&1}: picks(picks: $v)")
+        picks = List.duplicate(%{"a" => 1, "b" => 2}, n)
+        {"query Q($v: [Pick]) { #{uses} }", %{"v" => picks}}
+      end,
+      variable_phases(Phase.Document.Validation.Result),
+      "n input objects given two fields of a @oneOf type in a variable used n times",
+      schema: VariablesSchema,
+      n: 100
+    )
+  end
+
+  test "a deeply nested invalid variable value" do
+    assert_linear(
+      fn n ->
+        value = Enum.reduce(1..n, %{"value" => "x"}, fn _, child -> %{"child" => child} end)
+        {"query Q($v: Node) { node(node: $v) }", %{"v" => value}}
+      end,
+      variable_phases(Phase.Document.Validation.Result),
+      "a variable value nested n deep",
+      schema: VariablesSchema,
+      n: 300
+    )
+  end
+
+  test "a deeply nested invalid literal value" do
+    build = fn n ->
+      value =
+        String.duplicate("{child: ", n) <> ~s({value: "x"}) <> String.duplicate("}", n)
+
+      "{ node(node: #{value}) }"
+    end
+
+    assert_linear(
+      build,
+      [Phase.Document.Validation.ArgumentsOfCorrectType],
+      "a literal value nested n deep",
+      schema: VariablesSchema,
+      n: 300
+    )
+
+    {:ok, %{errors: [%{message: msg}]}} = Absinthe.run(build.(500), VariablesSchema)
+    assert length(String.split(msg, "\n")) == 21
+    assert byte_size(msg) < 6_000
   end
 end

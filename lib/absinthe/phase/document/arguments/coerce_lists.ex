@@ -26,6 +26,9 @@ defmodule Absinthe.Phase.Document.Arguments.CoerceLists do
 
   defp coerce_node(%Input.Value{normalized: nil} = node), do: node
 
+  # Coerced against the type at the use by `Arguments.Parse`
+  defp coerce_node(%Input.Value{normalized: %Input.Coerced{}} = node), do: node
+
   defp coerce_node(%Input.Value{normalized: %Input.Null{}} = node) do
     node
   end

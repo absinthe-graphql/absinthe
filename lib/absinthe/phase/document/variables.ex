@@ -1,47 +1,20 @@
 defmodule Absinthe.Phase.Document.Variables do
   @moduledoc false
 
-  # Provided a set of variable values:
+  # Sets the value of each variable, on its `VariableDefinition.t` and in the
+  # `provided_values` of its operation:
   #
-  # - Set the `variables` field on the `Blueprint.Document.Operation.t` to the reconciled
-  #   mapping of variable values, supporting defined default values.
-  #
-  # ## Examples
-  #
-  # Given a GraphQL document that looks like:
-  #
-  # ```graphql
-  # query Item($id: ID!, $text = String = "Another") {
-  #   item(id: $id, category: "Things") {
-  #     name
-  #   }
-  # }
-  # ```
-  #
-  # And this phase configuration:
-  #
-  # ```
-  # run(blueprint, %{"id" => "1234"})
-  # ``
-  #
-  # - The operation's `variables` field would have an `"id"` value set to
-  #   `%Blueprint.Input.String{value: "1234"}`
-  # - The operation's `variables` field would have an `"text"` value set to
-  #   `%Blueprint.Input.String{value: "Another"}`
-  #
-  # ```
-  # run(blueprint, %{})
-  # ```
-  #
-  # - The operation's `variables` field would have an `"id"` value set to
-  #   `nil`
-  # - The operation's `variables` field would have an `"text"` value set to
-  #   `%Blueprint.Input.String{value: "Another"}`
+  # - `nil` when no value is given and the variable has no default value.
+  # - `%Blueprint.Input.Null{}` when the value given, or the default value, is null.
+  # - Otherwise an `Input.Coerced.t` that holds the value given, or else the
+  #   default value. `Arguments.Normalize` puts it at each use of the variable,
+  #   and `Arguments.Parse` coerces it once for each type the variable is used at.
   #
   # Note that no validation occurs in this phase.
 
   use Absinthe.Phase
   alias Absinthe.Blueprint
+  alias Absinthe.Blueprint.Input
 
   @spec run(Blueprint.t(), Keyword.t()) :: {:ok, Blueprint.t()}
   def run(input, options \\ []) do
@@ -74,16 +47,23 @@ defmodule Absinthe.Phase.Document.Variables do
 
   defp calculate_value(node, variables) do
     case Map.fetch(variables, node.name) do
-      :error ->
-        node.default_value
+      {:ok, nil} ->
+        %Input.Null{}
+
+      {:ok, %Input.Null{} = null} ->
+        null
 
       {:ok, value} ->
-        value
-        |> preparse_nil
-        |> Blueprint.Input.parse()
+        %Input.Coerced{name: node.name, raw: value, definition_location: node.source_location}
+
+      :error ->
+        default_value(node)
     end
   end
 
-  defp preparse_nil(nil), do: %Blueprint.Input.Null{}
-  defp preparse_nil(other), do: other
+  defp default_value(%{default_value: nil}), do: nil
+  defp default_value(%{default_value: %Input.Null{} = null}), do: null
+
+  defp default_value(%{default_value: value} = node),
+    do: %Input.Coerced{name: node.name, raw: value, definition_location: node.source_location}
 end

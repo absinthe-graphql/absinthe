@@ -32,6 +32,17 @@ defmodule Absinthe.Phase.Document.Arguments.CoerceListsTest do
     end
   end
 
+  # A variable's value is coerced against the type at its use, list or not, in
+  # `Arguments.Parse`
+  defp run_parse(query, options) do
+    pipeline =
+      Schema
+      |> Absinthe.Pipeline.for_document(Keyword.put(options, :jump_phases, false))
+      |> Absinthe.Pipeline.upto(Absinthe.Phase.Document.Arguments.Parse)
+
+    Absinthe.Pipeline.run(query, pipeline)
+  end
+
   describe "when using an List type input argument" do
     test "coerces the type from a single element to List" do
       doc = """
@@ -61,14 +72,12 @@ defmodule Absinthe.Phase.Document.Arguments.CoerceListsTest do
       }
       """
 
-      {:ok, result, _} = run_phase(doc, operation_name: "ListVar", variables: %{"input" => 42})
+      {:ok, result, _} = run_parse(doc, operation_name: "ListVar", variables: %{"input" => 42})
       op = result.operations |> Enum.find(&(&1.name == "ListVar"))
       field = op.selections |> List.first()
       input_argument = field.arguments |> Enum.find(&(&1.name == "input"))
 
-      assert %Blueprint.Input.List{
-               items: [%Blueprint.Input.Value{normalized: %Blueprint.Input.Integer{value: 42}}]
-             } = input_argument.input_value.normalized
+      assert input_argument.input_value.data == [42]
     end
   end
 
@@ -101,14 +110,12 @@ defmodule Absinthe.Phase.Document.Arguments.CoerceListsTest do
       }
       """
 
-      {:ok, result, _} = run_phase(doc, operation_name: "ListVar", variables: %{"input" => 42})
+      {:ok, result, _} = run_parse(doc, operation_name: "ListVar", variables: %{"input" => 42})
       op = result.operations |> Enum.find(&(&1.name == "ListVar"))
       field = op.selections |> List.first()
       input_argument = field.arguments |> Enum.find(&(&1.name == "input"))
 
-      assert %Blueprint.Input.List{
-               items: [%Blueprint.Input.Value{normalized: %Blueprint.Input.Integer{value: 42}}]
-             } = input_argument.input_value.normalized
+      assert input_argument.input_value.data == [42]
     end
   end
 
@@ -141,14 +148,12 @@ defmodule Absinthe.Phase.Document.Arguments.CoerceListsTest do
       }
       """
 
-      {:ok, result, _} = run_phase(doc, operation_name: "ListVar", variables: %{"input" => "BAZ"})
+      {:ok, result, _} = run_parse(doc, operation_name: "ListVar", variables: %{"input" => "BAZ"})
       op = result.operations |> Enum.find(&(&1.name == "ListVar"))
       field = op.selections |> List.first()
       input_argument = field.arguments |> Enum.find(&(&1.name == "input"))
 
-      assert %Blueprint.Input.List{
-               items: [%Blueprint.Input.Value{normalized: %Blueprint.Input.Enum{value: "BAZ"}}]
-             } = input_argument.input_value.normalized
+      assert input_argument.input_value.data == [:baz]
     end
   end
 end

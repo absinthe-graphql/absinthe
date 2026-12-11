@@ -16,13 +16,11 @@ defmodule Absinthe.Phase.Document.Validation.UniqueInputFieldNames do
     {:ok, result}
   end
 
-  # Find input objects
+  # Find input objects, in arguments and in the default values of variables
   @spec handle_node(Blueprint.node_t()) :: Blueprint.node_t()
-  defp handle_node(%{normalized: %Blueprint.Input.Object{} = node} = parent) do
+  defp handle_node(%Blueprint.Input.Object{} = node) do
     counts = Enum.frequencies_by(node.fields, & &1.name)
-    fields = Enum.map(node.fields, &process(&1, counts))
-    node = %{node | fields: fields}
-    %{parent | normalized: node}
+    %{node | fields: Enum.map(node.fields, &process(&1, counts))}
   end
 
   defp handle_node(node) do
