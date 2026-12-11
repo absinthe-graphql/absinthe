@@ -84,6 +84,17 @@ defmodule Absinthe.Language.RenderTest do
       """)
     end
 
+    test "for block strings containing triple quotes" do
+      assert_rendered("""
+      mutation {
+        sendEmail(message: \"\"\"
+          Hello,
+            \\\"\"\"World!\\\"\"\"
+        \"\"\")
+      }
+      """)
+    end
+
     test "for strings containing slashes" do
       assert_rendered("""
       query {
@@ -218,6 +229,18 @@ defmodule Absinthe.Language.RenderTest do
       assert_rendered("""
       schema {
         query: Query
+      }
+      """)
+    end
+
+    test "for a block string description containing triple quotes" do
+      assert_rendered("""
+      type T {
+        \"\"\"
+        a \\\"\"\" b
+        c
+        \"\"\"
+        n: Int
       }
       """)
     end

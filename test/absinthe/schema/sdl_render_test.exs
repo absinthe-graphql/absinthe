@@ -191,6 +191,18 @@ defmodule Absinthe.Schema.SdlRenderTest do
       }
       """)
     end
+
+    test "for a block string description containing triple quotes" do
+      assert_rendered("""
+      type T {
+        \"\"\"
+        a \\\"\"\" b
+        c
+        \"\"\"
+        n: Int
+      }
+      """)
+    end
   end
 
   defp assert_rendered(sdl) do
