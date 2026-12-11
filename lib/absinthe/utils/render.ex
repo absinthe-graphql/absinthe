@@ -26,6 +26,8 @@ defmodule Absinthe.Utils.Render do
         concat([~s("), escape_string(string_line), ~s(")])
 
       string_lines ->
+        string_lines = Enum.map(string_lines, &String.replace(&1, ~s("""), ~S(\""")))
+
         concat(
           nest(
             block_string([~s(""")] ++ string_lines),
