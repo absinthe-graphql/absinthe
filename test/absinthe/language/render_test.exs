@@ -221,6 +221,29 @@ defmodule Absinthe.Language.RenderTest do
       }
       """)
     end
+
+    test "for definitions and extensions without fields" do
+      assert_rendered("""
+      extend schema @foo
+
+      "Description for Person"
+      type Person
+
+      extend type Person @foo
+
+      interface Entity @foo
+
+      extend interface Entity @foo
+
+      input Profile
+
+      extend input Profile @foo
+
+      enum Direction @foo
+
+      extend enum Direction @foo
+      """)
+    end
   end
 
   @sdl """

@@ -161,12 +161,12 @@ defmodule Absinthe.Language.Render do
 
   # Schema
   defp render(%Absinthe.Language.SchemaDeclaration{} = schema) do
-    block(
+    fields_block(
       concat([
         "schema",
         directives(schema.directives)
       ]),
-      render_list(schema.fields)
+      schema.fields
     )
     |> description(schema.description)
   end
@@ -203,14 +203,14 @@ defmodule Absinthe.Language.Render do
   end
 
   defp render(%Absinthe.Language.InterfaceTypeDefinition{} = interface_type) do
-    block(
+    fields_block(
       concat([
         "interface ",
         string(interface_type.name),
         implements(interface_type),
         directives(interface_type.directives)
       ]),
-      render_list(interface_type.fields)
+      interface_type.fields
     )
     |> description(interface_type.description)
   end
@@ -237,26 +237,26 @@ defmodule Absinthe.Language.Render do
   end
 
   defp render(%Absinthe.Language.ObjectTypeDefinition{} = object_type) do
-    block(
+    fields_block(
       concat([
         "type ",
         string(object_type.name),
         implements(object_type),
         directives(object_type.directives)
       ]),
-      render_list(object_type.fields)
+      object_type.fields
     )
     |> description(object_type.description)
   end
 
   defp render(%Absinthe.Language.InputObjectTypeDefinition{} = input_object_type) do
-    block(
+    fields_block(
       concat([
         "input ",
         string(input_object_type.name),
         directives(input_object_type.directives)
       ]),
-      render_list(input_object_type.fields)
+      input_object_type.fields
     )
     |> description(input_object_type.description)
   end
@@ -277,13 +277,13 @@ defmodule Absinthe.Language.Render do
   end
 
   defp render(%Absinthe.Language.EnumTypeDefinition{} = enum_type) do
-    block(
+    fields_block(
       concat([
         "enum ",
         string(enum_type.name),
         directives(enum_type.directives)
       ]),
-      render_list(List.flatten(enum_type.values))
+      List.flatten(enum_type.values)
     )
     |> description(enum_type.description)
   end
@@ -445,6 +445,15 @@ defmodule Absinthe.Language.Render do
       name,
       do_block(docs)
     )
+  end
+
+  # Empty braces aren't valid GraphQL, so a definition or extension without fields or values has none
+  defp fields_block(name, []) do
+    name
+  end
+
+  defp fields_block(name, items) do
+    block(name, render_list(items))
   end
 
   defp do_block(docs) do
