@@ -470,7 +470,7 @@ defmodule Absinthe.Language.Render do
   defp render_list(items, separator \\ line()) do
     splitter =
       items
-      |> Enum.any?(&(Map.get(&1, :description) not in ["", nil]))
+      |> Enum.any?(&(String.trim(Map.get(&1, :description) || "") != ""))
       |> case do
         true -> [nest(line(), :reset), line()]
         false -> [separator]
