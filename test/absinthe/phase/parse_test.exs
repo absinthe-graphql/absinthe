@@ -377,6 +377,54 @@ defmodule Absinthe.Phase.ParseTest do
              run("directive @d on | QUERY | FIELD")
   end
 
+  test "can parse object and interface types that implement interfaces without fields" do
+    assert {:ok, %{definitions: [%{definition: %{name: "T", interfaces: [%{name: "I"}]}}]}} =
+             run("extend type T implements I")
+
+    assert {:ok,
+            %{
+              definitions: [
+                %{definition: %{interfaces: [%{name: "I"}], directives: [%{name: "d"}]}}
+              ]
+            }} = run("extend type T implements I @d")
+
+    assert {:ok, %{definitions: [%{definition: %{name: "I", interfaces: [%{name: "J"}]}}]}} =
+             run("extend interface I implements J")
+
+    assert {:ok, %{definitions: [%{name: "T", interfaces: [%{name: "I"}]}]}} =
+             run("type T implements I")
+
+    assert {:ok, %{definitions: [%{name: "I", interfaces: [%{name: "J"}]}]}} =
+             run("interface I implements J")
+  end
+
+  test "does not read the next definition as an interface after an implements list" do
+    assert {:ok,
+            %{
+              definitions: [
+                %{definition: %{name: "Query", interfaces: [%{name: "Node"}]}},
+                %{definition: %{name: "Query", interfaces: [%{name: "Other"}]}}
+              ]
+            }} =
+             run("""
+             extend type Query implements Node
+
+             extend type Query implements Other
+             """)
+
+    assert {:ok,
+            %{
+              definitions: [
+                %{definition: %{name: "T", interfaces: [%{name: "I"}]}},
+                %{name: "U", interfaces: [], fields: [%{name: "a"}]}
+              ]
+            }} =
+             run("""
+             extend type T implements I
+             type U { a: Int }
+             """)
+  end
+
   def run(input) do
     with {:ok, %{input: input}} <- Absinthe.Phase.Parse.run(input) do
       {:ok, input}
