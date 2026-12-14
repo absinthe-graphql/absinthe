@@ -258,6 +258,88 @@ defmodule Absinthe.Middleware.BatchTest do
     assert start_id == stop_id
   end
 
+  test "emits :task telemetry events from the process that runs the batch function",
+       %{test: test} do
+    doc = """
+    {
+      users {
+        organization {
+          name
+        }
+      }
+    }
+    """
+
+    :ok =
+      :telemetry.attach_many(
+        "#{test}",
+        [
+          [:absinthe, :middleware, :batch, :task, :start],
+          [:absinthe, :middleware, :batch, :task, :stop]
+        ],
+        &__MODULE__.send_with_process/4,
+        pid: self()
+      )
+
+    on_exit(fn -> :telemetry.detach("#{test}") end)
+
+    assert {:ok, %{data: _}} = Absinthe.run(doc, Schema)
+
+    assert_receive {:telemetry_event,
+                    {[:absinthe, :middleware, :batch, :task, :start], %{system_time: _},
+                     %{batch_fun: {Schema, :by_id}, batch_opts: [], batch_data: batch_data}},
+                    task_pid, [caller | _]}
+
+    assert_receive {:telemetry_event,
+                    {[:absinthe, :middleware, :batch, :task, :stop], %{duration: _},
+                     %{batch_fun: {Schema, :by_id}}}, ^task_pid, _}
+
+    assert Enum.sort(batch_data) == [1, 2, 3]
+    assert caller == self()
+    refute task_pid == self()
+  end
+
+  @tag :capture_log
+  test "emits a :task :exception telemetry event when the batch function raises",
+       %{test: test} do
+    doc = """
+    {raising}
+    """
+
+    :ok =
+      :telemetry.attach(
+        "#{test}",
+        [:absinthe, :middleware, :batch, :task, :exception],
+        &__MODULE__.send_with_process/4,
+        pid: self()
+      )
+
+    on_exit(fn -> :telemetry.detach("#{test}") end)
+
+    pid =
+      spawn(fn ->
+        Absinthe.run(doc, Schema)
+      end)
+
+    wait_for_process_to_exit(pid)
+
+    assert_receive {:telemetry_event,
+                    {[:absinthe, :middleware, :batch, :task, :exception], %{duration: _},
+                     %{
+                       batch_fun: {RaisingModule, :boom},
+                       kind: :error,
+                       reason: %RuntimeError{message: "kaboom"},
+                       stacktrace: [_ | _]
+                     }}, _task_pid, [^pid | _]}
+  end
+
+  def send_with_process(event, measurements, metadata, config) do
+    send(
+      config[:pid],
+      {:telemetry_event, {event, measurements, metadata}, self(), Process.get(:"$callers")}
+    )
+  end
+
   defp wait_for_process_to_exit(pid) do
     :timer.sleep(1)
     if Process.alive?(pid), do: wait_for_process_to_exit(pid)

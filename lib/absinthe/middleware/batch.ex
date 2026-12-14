@@ -139,7 +139,7 @@ defmodule Absinthe.Middleware.Batch do
       task =
         async(fn ->
           try do
-            {:ok, call_batch_fun(batch_fun, batch_data)}
+            {:ok, run_batch_fun(batch_fun, batch_opts, batch_data)}
           catch
             kind, reason ->
               {:exception, kind, reason, __STACKTRACE__}
@@ -188,6 +188,7 @@ defmodule Absinthe.Middleware.Batch do
   @batch_stop [:absinthe, :middleware, :batch, :stop]
   @batch_exception [:absinthe, :middleware, :batch, :exception]
   @batch_timeout [:absinthe, :middleware, :batch, :timeout]
+  @batch_task [:absinthe, :middleware, :batch, :task]
   defp emit_start_event(system_time, batch_fun, batch_opts, batch_data) do
     id = :erlang.unique_integer()
 
@@ -234,6 +235,14 @@ defmodule Absinthe.Middleware.Batch do
     }
 
     :telemetry.execute(@batch_timeout, %{}, metadata)
+  end
+
+  defp run_batch_fun(batch_fun, batch_opts, batch_data) do
+    metadata = %{batch_fun: batch_fun, batch_opts: batch_opts, batch_data: batch_data}
+
+    :telemetry.span(@batch_task, metadata, fn ->
+      {call_batch_fun(batch_fun, batch_data), metadata}
+    end)
   end
 
   defp call_batch_fun({module, fun}, batch_data) do
