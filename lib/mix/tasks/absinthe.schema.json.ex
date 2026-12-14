@@ -19,7 +19,7 @@ defmodule Mix.Tasks.Absinthe.Schema.Json do
   ## Options
 
   * `--schema` - The name of the `Absinthe.Schema` module defining the schema to be generated.
-     Default: As [configured](https://hexdocs.pm/mix/Mix.Config.html) for `:absinthe` `:schema`
+     Default: As [configured](https://hexdocs.pm/elixir/Config.html) for `:absinthe` `:schema`
   * `--json-codec` - Codec to use to generate the JSON file (see [Custom Codecs](#module-custom-codecs)).
      Default: [`Jason`](https://hexdocs.pm/jason/)
   * `--pretty` - Whether to pretty-print.
