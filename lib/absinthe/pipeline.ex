@@ -99,7 +99,6 @@ defmodule Absinthe.Pipeline do
       Phase.Validation.KnownTypeNames,
       Phase.Document.Arguments.VariableTypesMatch,
       # Process Arguments
-      Phase.Document.Arguments.CoerceEnums,
       Phase.Document.Arguments.CoerceLists,
       {Phase.Document.Arguments.Parse, options},
       Phase.Document.MissingVariables,
