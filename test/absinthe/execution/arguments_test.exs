@@ -97,6 +97,37 @@ defmodule Absinthe.Execution.ArgumentsTest do
     end
 
     @graphql """
+    query($id: String, $tags: [String]) {
+      entities(representations: [{__typename: "Product", id: $id, tags: $tags}, [$id, $tags]])
+    }
+    """
+    test "supports variables inside an object or a list passed directly" do
+      assert_data(
+        %{
+          "entities" => [
+            %{"__typename" => "Product", "id" => "123", "tags" => ["a", "b"]},
+            ["123", ["a", "b"]]
+          ]
+        },
+        run(@graphql, @schema, variables: %{"id" => "123", "tags" => ["a", "b"]})
+      )
+    end
+
+    @graphql """
+    query($representation: Any) {
+      entity(representation: $representation)
+    }
+    """
+    test "supports passing a map with keys other than strings through variables" do
+      assert_data(
+        %{"entity" => %{:a => [1], {:b, 2} => 3, [:c] => 4}},
+        run(@graphql, @schema,
+          variables: %{"representation" => %{:a => [1], {:b, 2} => 3, [:c] => 4}}
+        )
+      )
+    end
+
+    @graphql """
     query {
       entities(representations: [[1, 2]])
     }

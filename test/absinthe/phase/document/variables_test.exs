@@ -24,11 +24,19 @@ defmodule Absinthe.Phase.Document.VariablesTest do
       op = result.operations |> Enum.find(&(&1.name == "Profile"))
 
       assert op.provided_values == %{
-               "age" => %Blueprint.Input.Integer{
-                 value: 36,
-                 source_location: %Blueprint.SourceLocation{column: 29, line: 6}
+               "age" => %Blueprint.Input.Coerced{
+                 name: "age",
+                 raw: %Blueprint.Input.Integer{
+                   value: 36,
+                   source_location: %Blueprint.SourceLocation{column: 29, line: 6}
+                 },
+                 definition_location: %Blueprint.SourceLocation{column: 17, line: 6}
                },
-               "name" => %Blueprint.Input.String{value: "Bruce"}
+               "name" => %Blueprint.Input.Coerced{
+                 name: "name",
+                 raw: "Bruce",
+                 definition_location: %Blueprint.SourceLocation{column: 33, line: 6}
+               }
              }
     end
   end
@@ -40,7 +48,11 @@ defmodule Absinthe.Phase.Document.VariablesTest do
 
       assert op.provided_values == %{
                "age" => %Blueprint.Input.Null{},
-               "name" => %Blueprint.Input.String{value: "Bruce"}
+               "name" => %Blueprint.Input.Coerced{
+                 name: "name",
+                 raw: "Bruce",
+                 definition_location: %Blueprint.SourceLocation{column: 33, line: 6}
+               }
              }
     end
   end
@@ -51,9 +63,26 @@ defmodule Absinthe.Phase.Document.VariablesTest do
       op = result.operations |> Enum.find(&(&1.name == "Profile"))
 
       assert op.provided_values == %{
-               "age" => %Blueprint.Input.Integer{value: 4},
-               "name" => %Blueprint.Input.String{value: "Bruce"}
+               "age" => %Blueprint.Input.Coerced{
+                 name: "age",
+                 raw: 4,
+                 definition_location: %Blueprint.SourceLocation{column: 17, line: 6}
+               },
+               "name" => %Blueprint.Input.Coerced{
+                 name: "name",
+                 raw: "Bruce",
+                 definition_location: %Blueprint.SourceLocation{column: 33, line: 6}
+               }
              }
+    end
+  end
+
+  describe "when providing a null node for a variable" do
+    test "uses null" do
+      result = input(@query, %{"name" => "Bruce", "age" => %Blueprint.Input.Null{}})
+      op = result.operations |> Enum.find(&(&1.name == "Profile"))
+
+      assert %{"age" => %Blueprint.Input.Null{}} = op.provided_values
     end
   end
 

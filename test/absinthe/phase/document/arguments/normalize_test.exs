@@ -76,10 +76,12 @@ defmodule Absinthe.Phase.Document.Arguments.NormalizeTest do
       field = op.selections |> List.first()
       age_argument = field.arguments |> Enum.find(&(&1.name == "age"))
 
-      assert %Blueprint.Input.Integer{
-               value: 36,
-               source_location: %Blueprint.SourceLocation{column: 29, line: 6}
-             } == age_argument.input_value.normalized
+      assert %Blueprint.Input.Coerced{
+               raw: %Blueprint.Input.Integer{
+                 value: 36,
+                 source_location: %Blueprint.SourceLocation{column: 29, line: 6}
+               }
+             } = age_argument.input_value.normalized
 
       name_argument = field.arguments |> Enum.find(&(&1.name == "name"))
 
@@ -96,7 +98,7 @@ defmodule Absinthe.Phase.Document.Arguments.NormalizeTest do
       op = result.operations |> Enum.find(&(&1.name == "Profile"))
       field = op.selections |> List.first()
       age_argument = field.arguments |> Enum.find(&(&1.name == "age"))
-      assert %Blueprint.Input.Integer{value: 4} == age_argument.input_value.normalized
+      assert %Blueprint.Input.Coerced{raw: 4} = age_argument.input_value.normalized
       name_argument = field.arguments |> Enum.find(&(&1.name == "name"))
 
       assert %Blueprint.Input.String{
@@ -112,7 +114,7 @@ defmodule Absinthe.Phase.Document.Arguments.NormalizeTest do
       frag = result.fragments |> Enum.find(&(&1.name == "thingsFragment"))
       field = frag.selections |> List.first()
       id_argument = field.arguments |> Enum.find(&(&1.name == "id"))
-      assert %Blueprint.Input.String{value: "foo"} == id_argument.input_value.normalized
+      assert %Blueprint.Input.Coerced{raw: "foo"} = id_argument.input_value.normalized
     end
   end
 end

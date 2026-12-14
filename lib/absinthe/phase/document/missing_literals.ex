@@ -73,36 +73,39 @@ defmodule Absinthe.Phase.Document.MissingLiterals do
 
     missing_schema_args
     |> Map.values()
-    |> Enum.reduce(arguments, fn
-      # If it's deprecated without a default, ignore it
-      %{deprecation: %{}, default_value: nil}, arguments ->
-        arguments
+    |> Enum.reduce(arguments, fn schema_node, arguments ->
+      case fill(schema_node) do
+        :skip ->
+          arguments
 
-      # If it has a default value, we want it.
-      %{default_value: val} = schema_node, arguments when not is_nil(val) ->
-        arg = build_node(type, schema_node, val, source_location, adapter, schema)
-        [arg | arguments]
+        fill ->
+          arg =
+            build_node(
+              type,
+              schema_node,
+              schema_node.default_value,
+              source_location,
+              adapter,
+              schema
+            )
 
-      # It isn't deprecated, it is null, and there's no default value. It's missing
-      %{type: %Type.NonNull{}} = missing_mandatory_arg_schema_node, arguments ->
-        arg =
-          type
-          |> build_node(
-            missing_mandatory_arg_schema_node,
-            missing_mandatory_arg_schema_node.default_value,
-            source_location,
-            adapter,
-            schema
-          )
-          |> flag_invalid(:missing)
-
-        [arg | arguments]
-
-      # No default value, and it's allowed to be null. Ignore it.
-      _, arguments ->
-        arguments
+          [if(fill == :missing, do: flag_invalid(arg, :missing), else: arg) | arguments]
+      end
     end)
   end
+
+  @doc """
+  What fills an argument or an input object field that is not given: its
+  default value, a node flagged as missing, or nothing.
+  """
+  @spec fill(Type.Argument.t() | Type.Field.t()) :: :default | :missing | :skip
+  # If it's deprecated without a default, ignore it
+  def fill(%{deprecation: %{}, default_value: nil}), do: :skip
+  def fill(%{default_value: value}) when not is_nil(value), do: :default
+  # It isn't deprecated, it is non-null, and there's no default value. It's missing
+  def fill(%{type: %Type.NonNull{}}), do: :missing
+  # No default value, and it's allowed to be null. Ignore it.
+  def fill(_schema_node), do: :skip
 
   # Given the set of possible schema args, return only those not supplied in
   # the document argument / fields

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.14.2](https://github.com/absinthe-graphql/absinthe/compare/v1.14.1...v1.14.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* coerce each variable value once per type it is used at, and bound validation error messages (GHSA-qxc5-q82w-4wjr) ([8ee983d](https://github.com/absinthe-graphql/absinthe/commit/8ee983d858b2014407d2b30c050c7d5370f4683d))
+* update decimal to 3.2.1 to address CVE-2026-137152 ([#1518](https://github.com/absinthe-graphql/absinthe/issues/1518)) ([75a4462](https://github.com/absinthe-graphql/absinthe/commit/75a4462f74020c5cd019b0231895ef49054a14d7))
+
 ## [1.14.1](https://github.com/absinthe-graphql/absinthe/compare/v1.14.0...v1.14.1) (2026-12-08)
 
 

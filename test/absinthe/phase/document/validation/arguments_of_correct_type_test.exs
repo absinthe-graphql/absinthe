@@ -1170,4 +1170,95 @@ defmodule Absinthe.Phase.Document.Validation.ArgumentsOfCorrectTypeTest do
       )
     end
   end
+
+  describe "Bounded error output for large literal values" do
+    defmodule BoundedSchema do
+      use Absinthe.Schema
+
+      scalar :json, open_ended: true do
+        parse &{:ok, &1}
+        serialize & &1
+      end
+
+      input_object :thing do
+        field :meta, :json
+        field :name, :string
+      end
+
+      query do
+        field :ints, :integer do
+          arg :ints, list_of(:integer)
+        end
+
+        field :foo, :integer do
+          arg :id, :id
+          arg :thing, :thing
+        end
+
+        field :things, :integer do
+          arg :things, list_of(:thing)
+        end
+      end
+    end
+
+    test "cuts long inspected literal values at 200 code points" do
+      long = String.duplicate("é", 300)
+
+      {:ok, %{errors: [%{message: message}]}} =
+        Absinthe.run(
+          ~s[{ complicatedArgs { intArgField(intArg: "#{long}") } }],
+          Absinthe.Fixtures.PetsSchema
+        )
+
+      assert message ==
+               ~s(Argument "intArg" has invalid value "#{String.duplicate("é", 199)}....)
+    end
+
+    test "limits literal child error lines to 20 and reports typed errors after >20 untyped fields" do
+      untyped_fields = Enum.map_join(1..25, ", ", &"k#{&1}: #{&1}")
+      bad_list = Enum.map_join(1..25, ", ", fn i -> ~s("bad#{i}") end)
+
+      doc = "{ ints(ints: [#{bad_list}]) }"
+
+      {:ok, %{errors: [%{message: list_message}]}} =
+        Absinthe.run(
+          doc,
+          BoundedSchema
+        )
+
+      assert length(String.split(list_message, "\n")) == 21
+
+      unknown_doc = "{ foo(thing: {meta: {#{untyped_fields}}, name: 1}) }"
+
+      {:ok, %{errors: [%{message: mixed_msg}]}} =
+        Absinthe.run(unknown_doc, BoundedSchema)
+
+      lines = String.split(mixed_msg, "\n")
+      assert length(lines) == 22
+      assert List.last(lines) == ~s(In field "name": Expected type "String", found 1.)
+
+      huge_int = String.duplicate("9", 101)
+
+      {:ok, %{errors: [%{message: int_msg}]}} =
+        Absinthe.run("{ foo(thing: {name: #{huge_int}}) }", BoundedSchema)
+
+      assert int_msg =~ "<integer of more than 100 digits>"
+      assert String.length(int_msg) < 400
+    end
+
+    test "keeps typed error when invalid variable in a list also has >20 untyped fields" do
+      meta = Map.new(1..25, &{"k#{&1}", &1})
+
+      {:ok, %{errors: [%{message: msg}]}} =
+        Absinthe.run(
+          "query($v: Thing) { things(things: [$v]) }",
+          BoundedSchema,
+          variables: %{"v" => %{"meta" => meta, "name" => 1}}
+        )
+
+      lines = String.split(msg, "\n")
+      assert length(lines) == 23
+      assert List.last(lines) == ~s(In field "name": Expected type "String", found 1.)
+    end
+  end
 end
