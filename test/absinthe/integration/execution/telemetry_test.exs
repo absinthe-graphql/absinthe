@@ -11,7 +11,7 @@ defmodule Elixir.Absinthe.Integration.Execution.TelemetryTest do
         [:absinthe, :execute, :operation, :stop]
       ],
       &Absinthe.TestTelemetryHelper.send_to_pid/4,
-      %{}
+      %{test: context.test}
     )
 
     on_exit(fn ->
@@ -44,7 +44,7 @@ defmodule Elixir.Absinthe.Integration.Execution.TelemetryTest do
     end
   end
 
-  test "Execute expected telemetry events" do
+  test "Execute expected telemetry events", %{test: test} do
     query = """
     query CustomOperationName ($echo: String!) {
       asyncThing(echo: $echo)
@@ -57,13 +57,14 @@ defmodule Elixir.Absinthe.Integration.Execution.TelemetryTest do
 
     # Operation events
     assert_receive {:telemetry_event,
-                    {[:absinthe, :execute, :operation, :start], measurements, %{id: id}, _config}}
+                    {[:absinthe, :execute, :operation, :start], measurements, %{id: id},
+                     %{test: ^test}}}
 
     assert System.convert_time_unit(measurements[:system_time], :native, :millisecond)
 
     assert_receive {:telemetry_event,
                     {[:absinthe, :execute, :operation, :stop], measurements, %{id: ^id} = meta,
-                     _config}}
+                     %{test: ^test}}}
 
     assert is_number(measurements[:duration])
     assert %Absinthe.Blueprint{} = meta[:blueprint]
@@ -71,19 +72,24 @@ defmodule Elixir.Absinthe.Integration.Execution.TelemetryTest do
 
     # Field events
     assert_receive {:telemetry_event,
-                    {[:absinthe, :resolve, :field, :start], measurements, %{id: id}, _}}
+                    {[:absinthe, :resolve, :field, :start], measurements, %{id: id},
+                     %{test: ^test}}}
 
     assert System.convert_time_unit(measurements[:system_time], :native, :millisecond)
 
     assert_receive {:telemetry_event,
-                    {[:absinthe, :resolve, :field, :stop], measurements, %{id: ^id} = meta, _}}
+                    {[:absinthe, :resolve, :field, :stop], measurements, %{id: ^id} = meta,
+                     %{test: ^test}}}
 
     assert is_number(measurements[:duration])
     assert %Absinthe.Resolution{} = meta[:resolution]
     assert is_list(meta[:middleware])
 
-    assert_receive {:telemetry_event, {[:absinthe, :resolve, :field, :stop], _, _, _}}
+    assert_receive {:telemetry_event,
+                    {[:absinthe, :resolve, :field, :stop], _, _, %{test: ^test}}}
+
     # Don't execute for resolvers that don't call a resolver function (ie: default `Map.get`)
-    refute_receive {:telemetry_event, {[:absinthe, :resolve, :field, :stop], _, _, _}}
+    refute_receive {:telemetry_event,
+                    {[:absinthe, :resolve, :field, :stop], _, _, %{test: ^test}}}
   end
 end
