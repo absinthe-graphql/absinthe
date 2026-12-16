@@ -48,6 +48,7 @@ defmodule Absinthe do
           %{data: nil | result_selection_t}
           | %{data: nil | result_selection_t, errors: [result_error_t]}
           | %{errors: [result_error_t]}
+          | %{String.t() => String.t()}
 
   @type pipeline_modifier_fun :: (Absinthe.Pipeline.t(), Keyword.t() -> Absinthe.Pipeline.t())
 
