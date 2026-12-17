@@ -367,6 +367,10 @@ defmodule Absinthe.Resolution.Helpers do
             {{resource, args}, args}
         end
 
+      # Each pending sibling holds its own callback. Capturing the pool here
+      # makes a copy of the suspended execution grow exponentially.
+      res = if is_function(opts[:callback], 4), do: %{res | pending: []}
+
       loader
       |> use_parent(source, batch_key, parent, opts)
       |> Dataloader.load(source, batch_key, parent)
