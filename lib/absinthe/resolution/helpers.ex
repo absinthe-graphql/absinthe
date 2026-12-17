@@ -367,6 +367,10 @@ defmodule Absinthe.Resolution.Helpers do
             {{resource, args}, args}
         end
 
+      # Only a four-argument callback needs the resolution. Exclude pending
+      # siblings so copying the callbacks doesn't recursively copy earlier ones.
+      callback_res = if is_function(opts[:callback], 4), do: %{res | pending: []}, else: nil
+
       loader
       |> use_parent(source, batch_key, parent, opts)
       |> Dataloader.load(source, batch_key, parent)
@@ -380,7 +384,7 @@ defmodule Absinthe.Resolution.Helpers do
             callback.(item, parent, args)
 
           callback when is_function(callback, 4) ->
-            callback.(item, parent, args, res)
+            callback.(item, parent, args, callback_res)
 
           callback ->
             raise ArgumentError,
