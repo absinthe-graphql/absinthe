@@ -367,9 +367,9 @@ defmodule Absinthe.Resolution.Helpers do
             {{resource, args}, args}
         end
 
-      # Each pending sibling holds its own callback. Capturing the pool here
-      # makes a copy of the suspended execution grow exponentially.
-      res = if is_function(opts[:callback], 4), do: %{res | pending: []}
+      # Only a four-argument callback needs the resolution. Exclude pending
+      # siblings so copying the callbacks doesn't recursively copy earlier ones.
+      callback_res = if is_function(opts[:callback], 4), do: %{res | pending: []}, else: nil
 
       loader
       |> use_parent(source, batch_key, parent, opts)
@@ -384,7 +384,7 @@ defmodule Absinthe.Resolution.Helpers do
             callback.(item, parent, args)
 
           callback when is_function(callback, 4) ->
-            callback.(item, parent, args, res)
+            callback.(item, parent, args, callback_res)
 
           callback ->
             raise ArgumentError,
