@@ -679,6 +679,69 @@ defmodule Absinthe.IntrospectionTest do
       )
     end
 
+    defmodule NullInDefaultSchema do
+      use Absinthe.Schema
+
+      import_sdl """
+      enum Color {
+        RED
+      }
+
+      input Filter {
+        color: Color
+        colors: [Color]
+        limit: Int
+        nested: Filter
+      }
+
+      type Query {
+        items(
+          colors: [Color] = [RED, null]
+          filter: Filter = {color: null, colors: null, limit: null, nested: null}
+        ): String
+      }
+      """
+    end
+
+    test "can introspect default_value containing null" do
+      result =
+        """
+        {
+          __type(name: "Query") {
+            fields {
+              args {
+                name
+                defaultValue
+              }
+            }
+          }
+        }
+        """
+        |> run(NullInDefaultSchema)
+
+      assert_result(
+        {:ok,
+         %{
+           data: %{
+             "__type" => %{
+               "fields" => [
+                 %{
+                   "args" => [
+                     %{"name" => "colors", "defaultValue" => "[RED, null]"},
+                     %{
+                       "name" => "filter",
+                       "defaultValue" => "{color: null, colors: null, limit: null, nested: null}"
+                     }
+                   ]
+                 }
+               ]
+             }
+           }
+         }},
+        result
+      )
+    end
+
     defmodule MapScalarDefaultSchema do
       use Absinthe.Schema
 
