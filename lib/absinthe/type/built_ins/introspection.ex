@@ -367,6 +367,21 @@ defmodule Absinthe.Type.BuiltIns.Introspection do
 
   def render_default_value(schema, adapter, type, value) do
     case Absinthe.Schema.lookup_type(schema, type, unwrap: false) do
+      # Checked before nil, which can be the internal value of an enum value
+      %Absinthe.Type.Enum{values_by_internal_value: %{^value => enum_value}} ->
+        enum_value.name
+
+      %Absinthe.Type.Field{type: type, name: name, identifier: identifier} ->
+        key = adapter.to_external_name(name, :field)
+        val = render_default_value(schema, adapter, type, value[identifier])
+        "#{key}: #{val}"
+
+      %Absinthe.Type.NonNull{of_type: type} ->
+        render_default_value(schema, adapter, type, value)
+
+      _ when is_nil(value) ->
+        "null"
+
       %Absinthe.Type.InputObject{fields: fields} ->
         object_values =
           fields
@@ -386,17 +401,6 @@ defmodule Absinthe.Type.BuiltIns.Introspection do
           |> Enum.join(", ")
 
         "[#{list_values}]"
-
-      %Absinthe.Type.Field{type: type, name: name, identifier: identifier} ->
-        key = adapter.to_external_name(name, :field)
-        val = render_default_value(schema, adapter, type, value[identifier])
-        "#{key}: #{val}"
-
-      %Absinthe.Type.Enum{values_by_internal_value: values} ->
-        values[value].name
-
-      %Absinthe.Type.NonNull{of_type: type} ->
-        render_default_value(schema, adapter, type, value)
 
       %Absinthe.Type.Scalar{} = sc ->
         sc
