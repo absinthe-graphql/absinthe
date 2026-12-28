@@ -159,6 +159,23 @@ defmodule Absinthe.Middleware.DataloaderTest do
     end
   end
 
+  test "the on_load callback does not retain pending siblings" do
+    res = %Absinthe.Resolution{context: %{loader: DefaultSchema.batch_dataloader()}}
+
+    for opts <- [[], [callback: fn item, _, _, _ -> {:ok, item} end]] do
+      resolve = Absinthe.Resolution.Helpers.dataloader(:test, :organization, opts)
+
+      callback = fn resolution ->
+        {:middleware, Absinthe.Middleware.Dataloader, {_, fun}} =
+          resolve.(%{organization_id: 1}, %{}, resolution)
+
+        fun
+      end
+
+      assert callback.(res) == callback.(%{res | pending: [{make_ref(), res}]})
+    end
+  end
+
   test "can resolve a field using the normal dataloader helper" do
     doc = """
     {

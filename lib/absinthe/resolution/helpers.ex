@@ -367,6 +367,14 @@ defmodule Absinthe.Resolution.Helpers do
             {{resource, args}, args}
         end
 
+      # Direct callers can bypass the resolution phase's pending cleanup.
+      callback_res =
+        cond do
+          not is_function(opts[:callback], 4) -> nil
+          res.pending == [] -> res
+          true -> %{res | pending: []}
+        end
+
       loader
       |> use_parent(source, batch_key, parent, opts)
       |> Dataloader.load(source, batch_key, parent)
@@ -380,7 +388,7 @@ defmodule Absinthe.Resolution.Helpers do
             callback.(item, parent, args)
 
           callback when is_function(callback, 4) ->
-            callback.(item, parent, args, res)
+            callback.(item, parent, args, callback_res)
 
           callback ->
             raise ArgumentError,

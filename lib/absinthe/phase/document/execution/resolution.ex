@@ -109,7 +109,7 @@ defmodule Absinthe.Phase.Document.Execution.Resolution do
     res = update_persisted_fields(old_res, res)
 
     res
-    |> reduce_resolution
+    |> run_middleware
     |> case do
       %{state: :resolved} = res ->
         {result, res} = build_result(res, res.source, res.path)
@@ -325,7 +325,7 @@ defmodule Absinthe.Phase.Document.Execution.Resolution do
   # bp_field needs to have a concrete schema node, AKA no unions or interfaces
   defp do_resolve_field(res, source, path) do
     res
-    |> reduce_resolution
+    |> run_middleware
     |> case do
       %{state: :resolved} = res ->
         build_result(res, source, path)
@@ -372,6 +372,16 @@ defmodule Absinthe.Phase.Document.Execution.Resolution do
         definition: bp_field,
         arguments: args
     }
+  end
+
+  # Keep the phase's pending pool out of callbacks that capture the resolution.
+  # Otherwise each suspended callback can retain all earlier callbacks recursively.
+  defp run_middleware(%{pending: []} = res), do: reduce_resolution(res)
+
+  defp run_middleware(%{pending: pending} = res) do
+    %{res | pending: []}
+    |> reduce_resolution()
+    |> Map.put(:pending, pending)
   end
 
   defp reduce_resolution(%{middleware: []} = res), do: res

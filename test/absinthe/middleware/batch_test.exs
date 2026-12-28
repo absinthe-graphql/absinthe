@@ -36,10 +36,31 @@ defmodule Absinthe.Middleware.BatchTest do
     object :organization do
       field :id, :integer
       field :name, :string
+
+      field :async_id, :integer do
+        resolve fn org, _, _ -> async(fn -> {:ok, org.id} end) end
+      end
+    end
+
+    object :pending_counts do
+      field :initial, :integer
+      field :resumed, :integer
     end
 
     object :user do
       field :name, :string
+
+      field :pending_counts, :pending_counts do
+        resolve fn user, _, res ->
+          batch({__MODULE__, :by_id}, user.organization_id, fn _ ->
+            {:ok, %{initial: length(res.pending)}}
+          end)
+        end
+
+        middleware fn res, _ ->
+          %{res | value: Map.put(res.value, :resumed, length(res.pending))}
+        end
+      end
 
       field :organization, :organization do
         resolve fn user, _, _ ->
@@ -102,6 +123,17 @@ defmodule Absinthe.Middleware.BatchTest do
     def otel_ctx(_, _) do
       OpenTelemetry.Ctx.get_value("stored_value", nil)
     end
+  end
+
+  test "resolvers and resumed middleware do not capture suspended siblings" do
+    # The organization suspends on the first pass and its async ID on the second.
+    doc = "{ users { organization { asyncId } pendingCounts { initial resumed } } }"
+
+    assert {:ok, %{data: %{"users" => users}}} = Absinthe.run(doc, Schema)
+
+    assert Enum.map(users, & &1["organization"]["asyncId"]) == [1, 2, 3]
+    assert Enum.map(users, & &1["pendingCounts"]["initial"]) == [0, 0, 0]
+    assert Enum.map(users, & &1["pendingCounts"]["resumed"]) == [0, 0, 0]
   end
 
   test "can resolve a field using the normal async helper" do
