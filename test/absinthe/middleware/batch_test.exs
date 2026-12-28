@@ -42,18 +42,23 @@ defmodule Absinthe.Middleware.BatchTest do
       end
     end
 
+    object :pending_counts do
+      field :initial, :integer
+      field :resumed, :integer
+    end
+
     object :user do
       field :name, :string
 
-      field :pending_count, :integer do
+      field :pending_counts, :pending_counts do
         resolve fn user, _, res ->
           batch({__MODULE__, :by_id}, user.organization_id, fn _ ->
-            {:ok, length(res.pending)}
+            {:ok, %{initial: length(res.pending)}}
           end)
         end
 
         middleware fn res, _ ->
-          %{res | value: res.value + length(res.pending)}
+          %{res | value: Map.put(res.value, :resumed, length(res.pending))}
         end
       end
 
@@ -122,12 +127,13 @@ defmodule Absinthe.Middleware.BatchTest do
 
   test "resolvers and resumed middleware do not capture suspended siblings" do
     # The organization suspends on the first pass and its async ID on the second.
-    doc = "{ users { organization { asyncId } pendingCount } }"
+    doc = "{ users { organization { asyncId } pendingCounts { initial resumed } } }"
 
     assert {:ok, %{data: %{"users" => users}}} = Absinthe.run(doc, Schema)
 
-    expected = for id <- 1..3, do: %{"organization" => %{"asyncId" => id}, "pendingCount" => 0}
-    assert users == expected
+    assert Enum.map(users, & &1["organization"]["asyncId"]) == [1, 2, 3]
+    assert Enum.map(users, & &1["pendingCounts"]["initial"]) == [0, 0, 0]
+    assert Enum.map(users, & &1["pendingCounts"]["resumed"]) == [0, 0, 0]
   end
 
   test "can resolve a field using the normal async helper" do

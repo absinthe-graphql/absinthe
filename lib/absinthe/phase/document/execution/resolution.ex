@@ -379,7 +379,9 @@ defmodule Absinthe.Phase.Document.Execution.Resolution do
   defp run_middleware(%{pending: []} = res), do: reduce_resolution(res)
 
   defp run_middleware(%{pending: pending} = res) do
-    %{reduce_resolution(%{res | pending: []}) | pending: pending}
+    %{res | pending: []}
+    |> reduce_resolution()
+    |> Map.put(:pending, pending)
   end
 
   defp reduce_resolution(%{middleware: []} = res), do: res
