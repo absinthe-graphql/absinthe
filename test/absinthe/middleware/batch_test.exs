@@ -36,10 +36,26 @@ defmodule Absinthe.Middleware.BatchTest do
     object :organization do
       field :id, :integer
       field :name, :string
+
+      field :async_id, :integer do
+        resolve fn org, _, _ -> async(fn -> {:ok, org.id} end) end
+      end
     end
 
     object :user do
       field :name, :string
+
+      field :pending_count, :integer do
+        resolve fn user, _, res ->
+          batch({__MODULE__, :by_id}, user.organization_id, fn _ ->
+            {:ok, length(res.pending)}
+          end)
+        end
+
+        middleware fn res, _ ->
+          %{res | value: res.value + length(res.pending)}
+        end
+      end
 
       field :organization, :organization do
         resolve fn user, _, _ ->
@@ -102,6 +118,16 @@ defmodule Absinthe.Middleware.BatchTest do
     def otel_ctx(_, _) do
       OpenTelemetry.Ctx.get_value("stored_value", nil)
     end
+  end
+
+  test "resolvers and resumed middleware do not capture suspended siblings" do
+    # The organization suspends on the first pass and its async ID on the second.
+    doc = "{ users { organization { asyncId } pendingCount } }"
+
+    assert {:ok, %{data: %{"users" => users}}} = Absinthe.run(doc, Schema)
+
+    expected = for id <- 1..3, do: %{"organization" => %{"asyncId" => id}, "pendingCount" => 0}
+    assert users == expected
   end
 
   test "can resolve a field using the normal async helper" do
