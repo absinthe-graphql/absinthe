@@ -12,8 +12,11 @@ defmodule Absinthe.Resolution.Projector do
   field merging, and other wonderful stuff like that.
   """
   def project(selections, %{identifier: parent_ident} = parent_type, path, cache, exec) do
-    key = cache_key(path, parent_ident)
+    project_with_key(selections, parent_type, cache_key(path, parent_ident), cache, exec)
+  end
 
+  @doc false
+  def project_with_key(selections, parent_type, key, cache, exec) do
     case Map.fetch(cache, key) do
       {:ok, fields} ->
         {fields, cache}
@@ -36,12 +39,34 @@ defmodule Absinthe.Resolution.Projector do
   cache) be computed once for the whole list instead of once per element.
   """
   def cache_key(path, parent_ident) do
-    path =
-      for %{parent_type: %{identifier: i}, name: name, alias: alias} <- path do
-        {i, alias || name}
-      end
+    cache_key_from_projection_path(projection_path(path), parent_ident)
+  end
 
-    [parent_ident | path]
+  # Prefix the field segments with the concrete type to distinguish projections
+  # at the same path through an interface or union.
+  @doc false
+  def cache_key_from_projection_path(projection_path, parent_ident) do
+    [parent_ident | projection_path]
+  end
+
+  @doc false
+  def projection_path(path) do
+    for node <- path, segment = projection_path_segment(node), do: segment
+  end
+
+  @doc false
+  def projection_path_segment(%{parent_type: %{identifier: id}, name: name, alias: field_alias}) do
+    {id, field_alias || name}
+  end
+
+  def projection_path_segment(_node), do: nil
+
+  @doc false
+  def prepend_cache_node(node, path) do
+    case projection_path_segment(node) do
+      nil -> path
+      segment -> [segment | path]
+    end
   end
 
   defp response_key(%{alias: nil, name: name}), do: name
